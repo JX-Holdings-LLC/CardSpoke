@@ -1,4 +1,4 @@
-// Version: 0.21.1
+// Version: 0.21.2
 (function() {
   "use strict";
   const middlewares = [];
@@ -2933,8 +2933,8 @@
   }
   "use strict";
   const APP_CREATOR = "Jeffrey Guntly";
-  const APP_VERSION = '0.21.1';
-  const APP_RELEASE_DATE = "2026-09-17";
+  const APP_VERSION = '0.21.2';
+  const APP_RELEASE_DATE = "2026-12-03";
   const APP_UPDATER = "JX Holdings, LLC";
   const SCHEMA_VERSION = 4;
   const MAX_UNDO_STACK = 50;

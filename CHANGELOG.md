@@ -8,6 +8,10 @@ The format follows Keep a Changelog and the project uses semantic versioning whe
 
 ## [Unreleased]
 
+---
+
+## [0.21.2] - 2026-12-03
+
 ### Release infrastructure migration — 2026-10-20
 
 - Adopt the unified release manifest, version-advance validation, manual main-only planning, complete artifact staging, and verified draft publisher. Preserve local packaging, existing updater trust, and distribution identities.

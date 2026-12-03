@@ -31,8 +31,8 @@
 
 // ── App metadata constants ────────────────────────────────────────────────────
 export const APP_CREATOR = 'Jeffrey Guntly';
-export const APP_VERSION = '0.21.1';
-export const APP_RELEASE_DATE = '2026-09-17';
+export const APP_VERSION = '0.21.2';
+export const APP_RELEASE_DATE = '2026-12-03';
 export const APP_UPDATER = 'JX Holdings, LLC';
 export const SCHEMA_VERSION = 4;
 

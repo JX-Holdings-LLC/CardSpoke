@@ -1,6 +1,6 @@
 {
   "name": "cardspoke",
-  "version": "0.21.1",
+  "version": "0.21.2",
   "description": "A private, local-first notebook where every note is a card.",
   "bin": {
     "cardspoke": "cli/cardspoke.js"
