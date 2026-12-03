@@ -479,6 +479,11 @@ await scenario('plugin-dataset-round-trip (NEW-4/reconcile)', async () => {
   await page.goto(BASE);
   await page.waitForSelector('#main');
 
+  // Let any boot-time save land first. The app flushes a pending save when
+  // the page is hidden, which would overwrite the seed below on reload.
+  await page.waitForFunction(() => localStorage.getItem('nested_cards_store') !== null,
+    null, { timeout: 1500 }).catch(() => {});
+
   // Seed: default dataset has a trusted, enabled JS plugin that appends a
   // header marker; a second empty dataset has no plugins. Trust is pre-granted
   // so enabling never prompts.
@@ -1017,9 +1022,16 @@ for (const width of [768, 1440]) {
 }
 
 await scenario('standalone-file', async () => {
-  const { context, page } = await freshPage([]);
+  // No init script here: writing localStorage at document start on a file://
+  // page leaves Chromium's storage area detached about a third of the time,
+  // so later writes never reach the browser and vanish on reload. The
+  // onboarding panel is dismissed by hand instead.
+  const { context, page } = await freshPage([], { keepOnboarding: true });
   await page.goto(pathToFileURL(join(WWW, 'index.html')).href);
   await page.waitForSelector('#main');
+  await page.waitForSelector('#gettingStartedModal.show', { timeout: 8000 });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#gettingStartedModal.show', { state: 'detached', timeout: 8000 }).catch(() => {});
   await createCardViaUI(page, 'Standalone card', 'Works without a server');
   await page.reload();
   await page.waitForSelector('#main');
@@ -1363,6 +1375,120 @@ await scenario('txt-outline-and-shared-json-import', async () => {
     return !!root && !!kid && kid.parentId === root.id && root.children.includes(kid.id) && root.tags.join() === 's';
   });
   check('shared card JSON imports the card and its children', shared);
+  check('no console/page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+});
+
+await scenario('trash-persists-and-save-on-leave', async () => {
+  const errors = [];
+  const { context, page } = await freshPage(errors);
+  await page.goto(BASE);
+  await page.waitForSelector('#main');
+  await createCardViaUI(page, 'Stays');
+  await createCardViaUI(page, 'Binned', 'binned body');
+  // Delete and reload at once: the debounced save has not fired yet, so
+  // only the flush on page hide can have written the change.
+  await page.evaluate(() => window.deleteCard(Object.values(window.store.cards).find(c => c.title === 'Binned').id));
+  await page.reload();
+  await page.waitForSelector('#main');
+  const titles = await page.evaluate(() => Object.values(window.store.cards).map(c => c.title));
+  check('a change made just before leaving the page is saved', titles.join(',') === 'Stays', titles.join(','));
+  await openMenu(page);
+  await page.click('#menuTrashBin');
+  const trash = page.locator('.modal-overlay.show .modal').last();
+  check('the Trash Bin survives a reload', /Binned/.test(await trash.textContent()));
+  await trash.locator('button', { hasText: 'Restore' }).click();
+  await page.waitForFunction(() => Object.values(window.store.cards).some(c => c.title === 'Binned'), null, { timeout: 8000 });
+  await page.keyboard.press('Escape');
+  await waitSaved(page);
+  await page.reload();
+  await page.waitForSelector('#main');
+  const after = await page.evaluate(() => ({
+    restored: Object.values(window.store.cards).some(c => c.title === 'Binned' && c.body === 'binned body'),
+    trash: (window.store.metadata.trash || []).length
+  }));
+  check('a restored card is back and no longer in the saved trash', after.restored && after.trash === 0, JSON.stringify(after));
+  const backup = await page.evaluate(() => {
+    window.deleteCard(Object.values(window.store.cards).find(c => c.title === 'Binned').id);
+    return true;
+  });
+  await openMenu(page);
+  await page.click('#menuDataHub');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('.modal-overlay.show .modal button', { hasText: 'Backup (JSON)' }).click()
+  ]);
+  const exported = readFileSync(await download.path(), 'utf8');
+  check('deleted cards are left out of backups', backup && !exported.includes('binned body'));
+  check('no console/page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+});
+
+await scenario('editor-keeps-unsaved-text', async () => {
+  const errors = [];
+  const { context, page } = await freshPage(errors);
+  await page.goto(BASE);
+  await page.waitForSelector('#main');
+  await createCardViaUI(page, 'Garden notes', 'tomato basil compost');
+  await page.evaluate(() => {
+    const first = Object.values(window.store.cards)[0];
+    window.setTags(first.id, ['garden']);
+    const host = window.createCard('Garden plan', 'tomato basil compost beds', null);
+    window.createCard('Kid one', '', host);
+    window.createCard('Kid two', '', host);
+    window.save();
+  });
+  await goHome(page);
+  await page.locator('#main .card-tile', { hasText: 'Garden plan' }).click();
+  await page.click('.card-detail-actions .btn-primary', { force: true });
+  await page.waitForSelector('#cardBody');
+  await page.fill('#cardBody', 'typed, not saved');
+
+  await page.locator('.form-child-row', { has: page.locator('input[aria-label="Child card title"]') })
+    .first().locator('.form-child-delete').click();
+  await page.locator('.modal-overlay.show .modal button.btn-danger').last().click();
+  await page.waitForFunction(() => !Object.values(window.store.cards).some(c => c.title === 'Kid one'), null, { timeout: 8000 });
+  check('deleting a child row keeps the typed body', await page.inputValue('#cardBody') === 'typed, not saved');
+  check('the deleted child row is gone',
+    await page.locator('input[aria-label="Child card title"]').count() === 1);
+
+  await page.locator('button', { hasText: 'Suggest Tags' }).click();
+  const suggestion = page.locator('#tagSuggestionsModal .suggestion-tag').first();
+  const offered = await suggestion.count();
+  check('tag suggestions are offered', offered > 0);
+  if (offered > 0) {
+    await suggestion.click();
+    check('picking a suggested tag keeps the typed body', await page.inputValue('#cardBody') === 'typed, not saved');
+    const chips = await page.locator('.tag-editor .tag-chip-text').allTextContents();
+    check('the suggested tag appears as a chip', chips.includes('garden'), chips.join(','));
+    await page.click('form button[type=submit]');
+    await page.waitForFunction(() => Object.values(window.store.cards)
+      .some(c => c.title === 'Garden plan' && c.body === 'typed, not saved' && c.tags.includes('garden')), null, { timeout: 8000 });
+    check('saving stores the body and the suggested tag together', true);
+  }
+  check('no console/page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+});
+
+await scenario('undo-off-screen-card-and-rich-preview', async () => {
+  const errors = [];
+  const { context, page } = await freshPage(errors);
+  await context.addInitScript(() => { try { localStorage.setItem('cardspoke_richtext', 'true'); } catch (e) {} });
+  await page.goto(BASE);
+  await page.waitForSelector('#main');
+  await createCardViaUI(page, 'Formatted', '# Heading\n- item **bold** and _em_ in snake_case');
+  await createCardViaUI(page, 'Fleeting');
+  await page.locator('body').press('Control+z');
+  await page.waitForSelector('#main .card-tile, #main .empty');
+  check('undoing the creation of the open card returns to the card list',
+    !/Card not found/.test(await page.locator('#main').textContent()) &&
+    await page.locator('#main .card-tile').count() === 1);
+  // Tile previews are filled in lazily as tiles scroll into view.
+  await page.waitForFunction(() => !!document.querySelector('#main .card-tile .card-description')?.textContent,
+    null, { timeout: 8000 }).catch(() => {});
+  const preview = await page.locator('#main .card-tile .card-description').first().textContent();
+  check('formatted card preview hides Markdown symbols',
+    preview === 'Heading\nitem bold and em in snake_case', JSON.stringify(preview));
   check('no console/page errors', errors.length === 0, errors.join(' | '));
   await context.close();
 });

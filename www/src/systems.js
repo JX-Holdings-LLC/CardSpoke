@@ -18,7 +18,7 @@ import {
   APP_VERSION,
   MAX_UNDO_STACK, MAX_TRASH_SIZE,
   store, setStore, createDefaultStore,
-  navState, navHistory,
+  navState, setNavState, navHistory,
   instanceKey,
   dirty,
   undoStack, redoStack, trashBin,
@@ -87,6 +87,28 @@ import {
       }
       
       /**
+       * Undo/redo can remove the card that is on screen (e.g. undoing its
+       * creation). Step out to its parent, or the card list, instead of
+       * leaving the user on a "Card not found" page.
+       */
+      function leaveMissingCardView(fallbackParentId) {
+        if ((navState.page !== 'read' && navState.page !== 'edit') || !navState.cardId) return;
+        if (store.cards[navState.cardId]) return;
+        const parentAlive = fallbackParentId && store.cards[fallbackParentId];
+        setNavState({
+          ...navState,
+          page: parentAlive ? 'read' : 'list',
+          cardId: parentAlive ? fallbackParentId : null,
+          parentId: null
+        });
+      }
+
+      function viewedCardParentId() {
+        const viewed = navState.cardId && store.cards[navState.cardId];
+        return viewed ? viewed.parentId || null : null;
+      }
+
+      /**
        * Undo the last action
        */
       function undo() {
@@ -96,6 +118,7 @@ import {
         }
         
         const action = undoStack.pop();
+        const viewedParentId = viewedCardParentId();
         
         try {
           if (action.action === 'undoGroup') {
@@ -104,6 +127,7 @@ import {
               applyUndoAction(grouped[i]);
             }
             redoStack.push(action);
+            leaveMissingCardView(viewedParentId);
             save();
             render();
             showToast('Undo: ' + (action.data.label || 'bulk operation'), 'info');
@@ -112,6 +136,7 @@ import {
           applyUndoAction(action);
           
           redoStack.push(action);
+          leaveMissingCardView(viewedParentId);
           save();
           render();
           showToast('Undo: ' + action.action, 'info');
@@ -176,8 +201,14 @@ import {
       function applyCardContentState(cardId, state, otherState) {
         const target = store.cards[cardId];
         if (!target || !state) return;
+        const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
         Object.keys(state).forEach(key => {
           if (UNDO_STRUCTURAL_FIELDS.includes(key)) return;
+          // Only fields the edit actually changed are replayed. Restoring the
+          // whole snapshot would also revert later, unrelated changes to the
+          // card's other fields (e.g. a global tag rename made after a body
+          // edit).
+          if (otherState && key in otherState && same(state[key], otherState[key])) return;
           target[key] = state[key] && typeof state[key] === 'object'
             ? JSON.parse(JSON.stringify(state[key]))
             : state[key];
@@ -283,12 +314,14 @@ import {
         }
         
         const action = redoStack.pop();
+        const viewedParentId = viewedCardParentId();
         
         try {
           if (action.action === 'undoGroup') {
             const grouped = action.data.actions || [];
             grouped.forEach(applyRedoAction);
             undoStack.push(action);
+            leaveMissingCardView(viewedParentId);
             save();
             render();
             showToast('Redo: ' + (action.data.label || 'bulk operation'), 'info');
@@ -298,6 +331,7 @@ import {
           applyRedoAction(action);
           
           undoStack.push(action);
+          leaveMissingCardView(viewedParentId);
           save();
           render();
           showToast('Redo: ' + action.action, 'info');
@@ -446,6 +480,7 @@ import {
                   if (removeIndex > -1) trashBin.splice(removeIndex, 1);
                   // Permanent means permanent: Ctrl+Z must not resurrect it.
                   purgeUndoEntriesForCards([item.card.id]);
+                  save();
                   overlay.remove();
                   showTrashBin();
                   showToast('Card permanently deleted');
@@ -470,6 +505,7 @@ import {
               })) {
                 purgeUndoEntriesForCards(trashBin.map(t => t && t.card && t.card.id));
                 trashBin.length = 0;
+                save();
                 overlay.remove();
                 showToast('Trash emptied');
               }
@@ -492,6 +528,38 @@ import {
       // =============================================================
       
       /**
+       * Apply a tag change to every card as ONE undoable step.
+       * @param {string} label - Undo group label
+       * @param {(tags: string[]) => string[]|null} change - New tag list for
+       *   a card, or null to leave the card alone
+       * @returns {number} Number of cards changed
+       */
+      function retagAllCards(label, change) {
+        let count = 0;
+        const grouped = startUndoGroup(label);
+        try {
+          Object.values(store.cards).forEach(card => {
+            if (!Array.isArray(card.tags)) return;
+            const nextTags = change(card.tags);
+            if (!nextTags) return;
+            const previousState = { tags: card.tags.slice(), updatedAt: card.updatedAt };
+            card.tags = nextTags;
+            card.updatedAt = Date.now();
+            pushUndo('updateCard', {
+              cardId: card.id,
+              previousState,
+              newState: { tags: nextTags.slice(), updatedAt: card.updatedAt }
+            });
+            count++;
+          });
+        } finally {
+          if (grouped) endUndoGroup();
+        }
+        if (count > 0) save();
+        return count;
+      }
+
+      /**
        * Rename a tag across all cards
        */
       function renameTag(oldTag, newTag) {
@@ -503,18 +571,9 @@ import {
 
         // Compare case-insensitively: imported/legacy data can hold mixed-
         // case or '#'-prefixed tags that an exact match would never find.
-        let count = 0;
-        Object.values(store.cards).forEach(card => {
-          if (Array.isArray(card.tags) && card.tags.some(t => normalizeTag(t) === normalizedOld)) {
-            card.tags = card.tags.map(t => normalizeTag(t) === normalizedOld ? normalizedNew : t);
-            card.tags = [...new Set(card.tags)];
-            card.updatedAt = Date.now();
-            count++;
-          }
-        });
-        
-        if (count > 0) save();
-        return count;
+        return retagAllCards('rename tag', tags => tags.some(t => normalizeTag(t) === normalizedOld)
+          ? [...new Set(tags.map(t => normalizeTag(t) === normalizedOld ? normalizedNew : t))]
+          : null);
       }
       
       /**
@@ -531,17 +590,9 @@ import {
         const normalizedTag = normalizeTag(tag);
         if (!normalizedTag) return 0;
 
-        let count = 0;
-        Object.values(store.cards).forEach(card => {
-          if (Array.isArray(card.tags) && card.tags.some(t => normalizeTag(t) === normalizedTag)) {
-            card.tags = card.tags.filter(t => normalizeTag(t) !== normalizedTag);
-            card.updatedAt = Date.now();
-            count++;
-          }
-        });
-        
-        if (count > 0) save();
-        return count;
+        return retagAllCards('delete tag', tags => tags.some(t => normalizeTag(t) === normalizedTag)
+          ? tags.filter(t => normalizeTag(t) !== normalizedTag)
+          : null);
       }
       
       /**
@@ -630,6 +681,7 @@ import {
                   if (affected > 0) {
                     showToast('Renamed "' + tag + '" to "' + newName.trim() + '" in ' + affected + ' card(s)');
                     overlay.remove();
+                    render();
                     showTagManager();
                   }
                 }
@@ -660,6 +712,7 @@ import {
                   if (affected > 0) {
                     showToast('Merged "' + tag + '" into "' + targetTag.trim() + '" (' + affected + ' card(s))');
                     overlay.remove();
+                    render();
                     showTagManager();
                   }
                 }
@@ -680,6 +733,7 @@ import {
                   const affected = deleteTagGlobal(tag);
                   showToast('Deleted tag "' + tag + '" from ' + affected + ' card(s)');
                   overlay.remove();
+                  render();
                   showTagManager();
                 }
               }
@@ -1390,7 +1444,13 @@ import {
        * Show smart tag suggestions modal
        * @param {string} cardId - Card ID to suggest tags for
        */
-      function showTagSuggestions(cardId) {
+      /**
+       * @param {string} cardId
+       * @param {(tags: string[]) => void} [onPick] - When given (the card
+       *   editor), chosen tags go to this callback instead of the store, so
+       *   the open form keeps its unsaved text and saves them with the card.
+       */
+      function showTagSuggestions(cardId, onPick) {
         const card = store.cards[cardId];
         if (!card) return;
         
@@ -1422,10 +1482,14 @@ import {
                 h('button', { 
                   className: 'suggestion-tag',
                   onclick: () => {
-                    addTag(cardId, tag);
+                    if (onPick) {
+                      onPick([tag]);
+                    } else {
+                      addTag(cardId, tag);
+                    }
                     showToast(`✓ Tag "${tag}" added`);
                     modal.remove();
-                    render();
+                    if (!onPick) render();
                   }
                 },
                   h('span', { className: 'tag-name' }, tag),
@@ -1436,11 +1500,15 @@ import {
                 className: 'btn btn-primary',
                 onclick: () => {
                   // Apply all suggestions
-                  suggestions.forEach(({ tag }) => addTag(cardId, tag, true));
-                  save();
+                  if (onPick) {
+                    onPick(suggestions.map(({ tag }) => tag));
+                  } else {
+                    suggestions.forEach(({ tag }) => addTag(cardId, tag, true));
+                    save();
+                  }
                   showToast(`✓ ${suggestions.length} tags added`);
                   modal.remove();
-                  render();
+                  if (!onPick) render();
                 }
               }, `Apply All ${suggestions.length} Tags`)
             )
@@ -2268,6 +2336,17 @@ import {
             showGettingStarted();
           }
         }, 500);
+
+        // Saves are debounced, so the last change before the tab is closed,
+        // hidden or (on mobile) backgrounded could still be waiting. Write it
+        // now; the browser may never give the timer another chance.
+        const flushOnLeave = () => {
+          flushPendingSave().catch(err => console.error('[Storage] Flush on leave failed:', err));
+        };
+        window.addEventListener('pagehide', flushOnLeave);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') flushOnLeave();
+        });
 
         // Warn user about unsaved changes before leaving
         window.addEventListener('beforeunload', (e) => {

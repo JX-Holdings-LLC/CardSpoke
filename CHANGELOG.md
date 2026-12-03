@@ -115,6 +115,25 @@ The format follows Keep a Changelog and the project uses semantic versioning whe
   - JSON copied from the Share dialog can be imported, as its tip says. A JSON
     file with no cards is rejected instead of reporting "Imported 0 cards".
   - Opening a tagged card no longer stalls on large datasets.
+  - The Trash Bin is saved with its dataset (in `metadata.trash`, up to 100
+    cards) and survives a reload or dataset switch. Backups leave it out.
+  - Renaming, merging or deleting a tag in Tag Manager is one undoable step,
+    refreshes the page behind the dialog, and is no longer reverted on a card
+    when an earlier edit to that card is undone. Undo and redo of an edit now
+    replay only the fields that edit changed.
+  - In the card editor, deleting a child row or picking a suggested tag keeps
+    the title, body and tags typed so far.
+  - Undoing the creation of the card on screen returns to its parent or the
+    card list instead of "Card not found".
+  - Card tile previews of formatted cards show text, not Markdown symbols.
+  - A pending save is written when the tab is closed, hidden or sent to the
+    background, so the last change is not lost to the save delay.
+  - Local File datasets ask for file access again after a reload instead of
+    failing each save. Not yet verified in a browser with a real file picker.
+  - Plugins are no longer switched off when a dataset is reloaded or switched.
+    On desktop, any change made outside the app (for example with the CLI)
+    disabled every enabled plugin in the open dataset; switching between two
+    datasets that share a plugin did the same in the browser.
   - Dependencies: updated transitive packages flagged by `npm audit`, and
     Electron 44.4.5 → 44.12.0 in the desktop lockfile.
 

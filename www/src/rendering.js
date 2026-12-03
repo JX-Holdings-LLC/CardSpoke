@@ -218,7 +218,15 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
 
         if (card.body && !isCompact) {
           // Show [[Card Name]] links as their plain names in the preview.
-          const plainBody = card.body.replace(/\[\[([^\]]+)\]\]/g, '$1');
+          let plainBody = card.body.replace(/\[\[([^\]]+)\]\]/g, '$1');
+          // A formatted card previews as text, not as Markdown symbols.
+          if (card.isRichText || localStorage.getItem('cardspoke_richtext') === 'true') {
+            plainBody = plainBody
+              .replace(/^#{1,3} /gm, '')
+              .replace(/^-\s+/gm, '')
+              .replace(/\*\*(.+?)\*\*/g, '$1')
+              .replace(/(^|[^A-Za-z0-9_])_([^_\s](?:[^_\n]*?[^\s_])?)_(?![A-Za-z0-9_])/g, '$1$2');
+          }
           const previewText = plainBody.substring(0, 140) + (plainBody.length > 140 ? '...' : '');
           const desc = h('div', { className: 'card-description' });
           if (opts.highlightQuery) {
@@ -853,7 +861,10 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
           const suggestBtn = h('button', {
             type: 'button',
             className: 'btn btn-secondary',
-            onclick: () => showTagSuggestions(card.id),
+            onclick: () => showTagSuggestions(card.id, tags => {
+              tagEditor.addTags(tags);
+              setDirty(true);
+            }),
             style: 'margin-top: var(--space-sm);'
           }, 'Suggest Tags');
           formGroupTags.appendChild(suggestBtn);
@@ -931,7 +942,10 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
                 })) {
                   deleteCard(cid);
                   save();
-                  render();
+                  // Drop just this row. Re-rendering the form would throw
+                  // away any title, body or tag text typed but not saved.
+                  delete childrenInpMap[cid];
+                  row.remove();
                 }
               }
             }, '✕');

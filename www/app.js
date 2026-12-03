@@ -2128,7 +2128,7 @@
       const instance = plugins.get(id);
       if (!instance) return;
       if (instance.enabled) {
-        await this.disable(id);
+        await this.disable(id, { persist: false });
       } else {
         this._removeCSS(id);
         this._cleanupResources(id);
@@ -2214,7 +2214,7 @@
       this._persistEnabledState(id, true);
       console.log("[Plugin] Enabled:", id);
     },
-    disable: async function(id) {
+    disable: async function(id, opts) {
       const instance = plugins.get(id);
       if (!instance) {
         throw new Error("Plugin not found: " + id);
@@ -2250,7 +2250,7 @@
       this._cleanupResources(id);
       clearCardRender(id);
       instance.enabled = false;
-      this._persistEnabledState(id, false);
+      if (!opts || opts.persist !== false) this._persistEnabledState(id, false);
       console.log("[Plugin] Disabled:", id);
     },
     /**
@@ -4854,6 +4854,18 @@
       });
       await saveDatasetFileHandle(handleKey, handle);
     }
+    if (typeof handle.queryPermission === "function") {
+      let permission = await handle.queryPermission({ mode: "readwrite" });
+      if (permission !== "granted" && typeof handle.requestPermission === "function") {
+        try {
+          permission = await handle.requestPermission({ mode: "readwrite" });
+        } catch (_permErr) {
+        }
+      }
+      if (permission !== "granted") {
+        throw new Error('Access to the dataset file "' + (handle.name || "dataset.json") + '" has not been granted. Make any change to be asked again.');
+      }
+    }
     if (store.metadata && store.metadata.storageConfig) {
       store.metadata.storageConfig.handleKey = handleKey;
       store.metadata.storageConfig.fileName = handle.name || "dataset.json";
@@ -5246,6 +5258,27 @@
       return false;
     }
   }
+  function stampSessionMetadata() {
+    if (!store.metadata) store.metadata = {};
+    store.metadata.navState = { ...navState };
+    store.metadata.navHistory = Array.isArray(navHistory) ? navHistory.slice(-100) : [];
+    if (trashBin.length) {
+      store.metadata.trash = trashBin.slice(0, MAX_TRASH_SIZE);
+    } else {
+      delete store.metadata.trash;
+    }
+  }
+  function restoreTrashFromMetadata() {
+    trashBin.length = 0;
+    const saved = store.metadata && store.metadata.trash;
+    if (!Array.isArray(saved)) return;
+    saved.slice(0, MAX_TRASH_SIZE).forEach((item) => {
+      const card = item && item.card;
+      if (!card || typeof card !== "object" || typeof card.id !== "string") return;
+      if (store.cards && store.cards[card.id]) return;
+      trashBin.push({ card, deletedAt: Number(item.deletedAt) || Date.now() });
+    });
+  }
   async function saveNow() {
     const savingStore = store;
     const savingKey = instanceKey;
@@ -5269,9 +5302,7 @@
       if (store !== savingStore || instanceKey !== savingKey || storageWriteLock) return;
       const key = instanceKey || "nested_cards_store";
       const startTime = performance.now();
-      if (!store.metadata) store.metadata = {};
-      store.metadata.navState = { ...navState };
-      store.metadata.navHistory = Array.isArray(navHistory) ? navHistory.slice(-100) : [];
+      stampSessionMetadata();
       const doSave = async () => {
         try {
           await persistStoreNow(key);
@@ -5358,9 +5389,7 @@
       return;
     }
     const key = instanceKey || "nested_cards_store";
-    if (!store.metadata) store.metadata = {};
-    store.metadata.navState = { ...navState };
-    store.metadata.navHistory = Array.isArray(navHistory) ? navHistory.slice(-100) : [];
+    stampSessionMetadata();
     try {
       await persistStoreNow(key);
     } catch (e) {
@@ -5785,6 +5814,7 @@
       if (store.metadata && Array.isArray(store.metadata.navHistory)) {
         setNavHistory(store.metadata.navHistory.slice(-100));
       }
+      restoreTrashFromMetadata();
       const pinMigrated = stripLegacyPinMetadata();
       const repaired = validateStoreConsistency();
       const typedChanged = migrateTypedCards();
@@ -5823,6 +5853,7 @@
           });
           if (store.metadata && store.metadata.navState) setNavState({ ...navState, ...store.metadata.navState });
           if (store.metadata && Array.isArray(store.metadata.navHistory)) setNavHistory(store.metadata.navHistory.slice(-100));
+          restoreTrashFromMetadata();
           const filePinMigrated = stripLegacyPinMetadata();
           const fileRepaired = validateStoreConsistency();
           const fileTypedChanged = migrateTypedCards();
@@ -6315,6 +6346,7 @@
     delete metadata.storageConfig;
     delete metadata.navState;
     delete metadata.navHistory;
+    delete metadata.trash;
     return {
       exportType: "instance",
       formatVersion: 2,
@@ -8219,6 +8251,10 @@ This action cannot be undone!`, {
     wrapper.appendChild(input);
     renderChips();
     wrapper.getTags = () => Array.from(tagSet);
+    wrapper.addTags = (tags) => {
+      (tags || []).forEach((t) => normalizeTagInput(String(t)).forEach((n) => tagSet.add(n)));
+      renderChips();
+    };
     wrapper.focusInput = () => input.focus();
     return wrapper;
   }
@@ -8416,7 +8452,10 @@ This action cannot be undone!`, {
     titleWrapper.appendChild(titleDiv);
     contentEl.appendChild(titleWrapper);
     if (card.body && !isCompact) {
-      const plainBody = card.body.replace(/\[\[([^\]]+)\]\]/g, "$1");
+      let plainBody = card.body.replace(/\[\[([^\]]+)\]\]/g, "$1");
+      if (card.isRichText || localStorage.getItem("cardspoke_richtext") === "true") {
+        plainBody = plainBody.replace(/^#{1,3} /gm, "").replace(/^-\s+/gm, "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/(^|[^A-Za-z0-9_])_([^_\s](?:[^_\n]*?[^\s_])?)_(?![A-Za-z0-9_])/g, "$1$2");
+      }
       const previewText = plainBody.substring(0, 140) + (plainBody.length > 140 ? "..." : "");
       const desc = h("div", { className: "card-description" });
       if (opts.highlightQuery) {
@@ -8955,7 +8994,10 @@ ${prefix}`;
       const suggestBtn = h("button", {
         type: "button",
         className: "btn btn-secondary",
-        onclick: () => showTagSuggestions(card.id),
+        onclick: () => showTagSuggestions(card.id, (tags) => {
+          tagEditor.addTags(tags);
+          setDirty(true);
+        }),
         style: "margin-top: var(--space-sm);"
       }, "Suggest Tags");
       formGroupTags.appendChild(suggestBtn);
@@ -9033,7 +9075,8 @@ ${prefix}`;
             })) {
               deleteCard(cid);
               save();
-              render();
+              delete childrenInpMap[cid];
+              row.remove();
             }
           }
         }, "✕");
@@ -9979,12 +10022,28 @@ ${prefix}`;
     redoStack.length = 0;
     return true;
   }
+  function leaveMissingCardView(fallbackParentId) {
+    if (navState.page !== "read" && navState.page !== "edit" || !navState.cardId) return;
+    if (store.cards[navState.cardId]) return;
+    const parentAlive = fallbackParentId && store.cards[fallbackParentId];
+    setNavState({
+      ...navState,
+      page: parentAlive ? "read" : "list",
+      cardId: parentAlive ? fallbackParentId : null,
+      parentId: null
+    });
+  }
+  function viewedCardParentId() {
+    const viewed = navState.cardId && store.cards[navState.cardId];
+    return viewed ? viewed.parentId || null : null;
+  }
   function undo() {
     if (undoStack.length === 0) {
       showToast("Nothing to undo", "info");
       return false;
     }
     const action = undoStack.pop();
+    const viewedParentId = viewedCardParentId();
     try {
       if (action.action === "undoGroup") {
         const grouped = action.data.actions || [];
@@ -9992,6 +10051,7 @@ ${prefix}`;
           applyUndoAction(grouped[i]);
         }
         redoStack.push(action);
+        leaveMissingCardView(viewedParentId);
         save();
         render();
         showToast("Undo: " + (action.data.label || "bulk operation"), "info");
@@ -9999,6 +10059,7 @@ ${prefix}`;
       }
       applyUndoAction(action);
       redoStack.push(action);
+      leaveMissingCardView(viewedParentId);
       save();
       render();
       showToast("Undo: " + action.action, "info");
@@ -10040,8 +10101,10 @@ ${prefix}`;
   function applyCardContentState(cardId, state, otherState) {
     const target = store.cards[cardId];
     if (!target || !state) return;
+    const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
     Object.keys(state).forEach((key) => {
       if (UNDO_STRUCTURAL_FIELDS.includes(key)) return;
+      if (otherState && key in otherState && same(state[key], otherState[key])) return;
       target[key] = state[key] && typeof state[key] === "object" ? JSON.parse(JSON.stringify(state[key])) : state[key];
     });
     if (otherState) {
@@ -10125,11 +10188,13 @@ ${prefix}`;
       return false;
     }
     const action = redoStack.pop();
+    const viewedParentId = viewedCardParentId();
     try {
       if (action.action === "undoGroup") {
         const grouped = action.data.actions || [];
         grouped.forEach(applyRedoAction);
         undoStack.push(action);
+        leaveMissingCardView(viewedParentId);
         save();
         render();
         showToast("Redo: " + (action.data.label || "bulk operation"), "info");
@@ -10137,6 +10202,7 @@ ${prefix}`;
       }
       applyRedoAction(action);
       undoStack.push(action);
+      leaveMissingCardView(viewedParentId);
       save();
       render();
       showToast("Redo: " + action.action, "info");
@@ -10270,6 +10336,7 @@ ${prefix}`;
               const removeIndex = trashBin.indexOf(item);
               if (removeIndex > -1) trashBin.splice(removeIndex, 1);
               purgeUndoEntriesForCards([item.card.id]);
+              save();
               overlay.remove();
               showTrashBin();
               showToast("Card permanently deleted");
@@ -10292,6 +10359,7 @@ ${prefix}`;
           })) {
             purgeUndoEntriesForCards(trashBin.map((t) => t && t.card && t.card.id));
             trashBin.length = 0;
+            save();
             overlay.remove();
             showToast("Trash emptied");
           }
@@ -10306,22 +10374,36 @@ ${prefix}`;
       if (e.target === overlay) overlay.remove();
     };
   }
+  function retagAllCards(label, change) {
+    let count = 0;
+    const grouped = startUndoGroup(label);
+    try {
+      Object.values(store.cards).forEach((card) => {
+        if (!Array.isArray(card.tags)) return;
+        const nextTags = change(card.tags);
+        if (!nextTags) return;
+        const previousState = { tags: card.tags.slice(), updatedAt: card.updatedAt };
+        card.tags = nextTags;
+        card.updatedAt = Date.now();
+        pushUndo("updateCard", {
+          cardId: card.id,
+          previousState,
+          newState: { tags: nextTags.slice(), updatedAt: card.updatedAt }
+        });
+        count++;
+      });
+    } finally {
+      if (grouped) endUndoGroup();
+    }
+    if (count > 0) save();
+    return count;
+  }
   function renameTag(oldTag, newTag) {
     const normalizedOld = normalizeTag(oldTag);
     const normalizedNew = normalizeTag(newTag);
     if (!normalizedOld || !normalizedNew) return 0;
     if (normalizedOld === normalizedNew) return 0;
-    let count = 0;
-    Object.values(store.cards).forEach((card) => {
-      if (Array.isArray(card.tags) && card.tags.some((t) => normalizeTag(t) === normalizedOld)) {
-        card.tags = card.tags.map((t) => normalizeTag(t) === normalizedOld ? normalizedNew : t);
-        card.tags = [...new Set(card.tags)];
-        card.updatedAt = Date.now();
-        count++;
-      }
-    });
-    if (count > 0) save();
-    return count;
+    return retagAllCards("rename tag", (tags) => tags.some((t) => normalizeTag(t) === normalizedOld) ? [...new Set(tags.map((t) => normalizeTag(t) === normalizedOld ? normalizedNew : t))] : null);
   }
   function mergeTags(tag1, tag2) {
     return renameTag(tag1, tag2);
@@ -10329,16 +10411,7 @@ ${prefix}`;
   function deleteTagGlobal(tag) {
     const normalizedTag = normalizeTag(tag);
     if (!normalizedTag) return 0;
-    let count = 0;
-    Object.values(store.cards).forEach((card) => {
-      if (Array.isArray(card.tags) && card.tags.some((t) => normalizeTag(t) === normalizedTag)) {
-        card.tags = card.tags.filter((t) => normalizeTag(t) !== normalizedTag);
-        card.updatedAt = Date.now();
-        count++;
-      }
-    });
-    if (count > 0) save();
-    return count;
+    return retagAllCards("delete tag", (tags) => tags.some((t) => normalizeTag(t) === normalizedTag) ? tags.filter((t) => normalizeTag(t) !== normalizedTag) : null);
   }
   function getTagStats() {
     const tagCounts = {};
@@ -10411,6 +10484,7 @@ ${prefix}`;
               if (affected > 0) {
                 showToast('Renamed "' + tag + '" to "' + newName.trim() + '" in ' + affected + " card(s)");
                 overlay.remove();
+                render();
                 showTagManager();
               }
             }
@@ -10444,6 +10518,7 @@ ${prefix}`;
               if (affected > 0) {
                 showToast('Merged "' + tag + '" into "' + targetTag.trim() + '" (' + affected + " card(s))");
                 overlay.remove();
+                render();
                 showTagManager();
               }
             }
@@ -10463,6 +10538,7 @@ ${prefix}`;
               const affected = deleteTagGlobal(tag);
               showToast('Deleted tag "' + tag + '" from ' + affected + " card(s)");
               overlay.remove();
+              render();
               showTagManager();
             }
           }
@@ -11038,7 +11114,7 @@ ${prefix}`;
     suggestions.sort((a, b) => b.score - a.score);
     return suggestions.slice(0, limit);
   }
-  function showTagSuggestions(cardId) {
+  function showTagSuggestions(cardId, onPick) {
     const card = store.cards[cardId];
     if (!card) return;
     const suggestions = suggestTags(cardId, 8);
@@ -11081,10 +11157,14 @@ ${prefix}`;
               {
                 className: "suggestion-tag",
                 onclick: () => {
-                  addTag(cardId, tag);
+                  if (onPick) {
+                    onPick([tag]);
+                  } else {
+                    addTag(cardId, tag);
+                  }
                   showToast(`✓ Tag "${tag}" added`);
                   modal.remove();
-                  render();
+                  if (!onPick) render();
                 }
               },
               h("span", { className: "tag-name" }, tag),
@@ -11094,11 +11174,15 @@ ${prefix}`;
           h("button", {
             className: "btn btn-primary",
             onclick: () => {
-              suggestions.forEach(({ tag }) => addTag(cardId, tag, true));
-              save();
+              if (onPick) {
+                onPick(suggestions.map(({ tag }) => tag));
+              } else {
+                suggestions.forEach(({ tag }) => addTag(cardId, tag, true));
+                save();
+              }
               showToast(`✓ ${suggestions.length} tags added`);
               modal.remove();
-              render();
+              if (!onPick) render();
             }
           }, `Apply All ${suggestions.length} Tags`)
         )
@@ -11920,6 +12004,13 @@ ${prefix}`;
         showGettingStarted();
       }
     }, 500);
+    const flushOnLeave = () => {
+      flushPendingSave().catch((err) => console.error("[Storage] Flush on leave failed:", err));
+    };
+    window.addEventListener("pagehide", flushOnLeave);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flushOnLeave();
+    });
     window.addEventListener("beforeunload", (e) => {
       if (dirty) {
         e.preventDefault();

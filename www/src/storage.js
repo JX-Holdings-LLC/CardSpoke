@@ -20,7 +20,7 @@ import {
   navState, setNavState,
   navHistory, setNavHistory,
   instanceKey, setInstanceKey,
-  undoStack, redoStack, trashBin
+  undoStack, redoStack, trashBin, MAX_TRASH_SIZE
 } from './state.js';
 import { migrateStore as coreMigrateStore } from '@core/migrations.js';
 import {
@@ -802,6 +802,23 @@ import {
           });
           await saveDatasetFileHandle(handleKey, handle);
         }
+        // A handle restored from IndexedDB after a reload has lost its
+        // permission grant. Ask again (the browser shows its prompt when the
+        // save follows a user action) instead of failing every write.
+        if (typeof handle.queryPermission === 'function') {
+          let permission = await handle.queryPermission({ mode: 'readwrite' });
+          if (permission !== 'granted' && typeof handle.requestPermission === 'function') {
+            try {
+              permission = await handle.requestPermission({ mode: 'readwrite' });
+            } catch (_permErr) {
+              // No user gesture yet; the next save after a click asks again.
+            }
+          }
+          if (permission !== 'granted') {
+            throw new Error('Access to the dataset file "' + (handle.name || 'dataset.json') +
+              '" has not been granted. Make any change to be asked again.');
+          }
+        }
         if (store.metadata && store.metadata.storageConfig) {
           store.metadata.storageConfig.handleKey = handleKey;
           store.metadata.storageConfig.fileName = handle.name || 'dataset.json';
@@ -1320,6 +1337,39 @@ import {
         }
       }
 
+      /**
+       * Copy the session state that travels with a dataset into its
+       * metadata just before a write: navigation position and the Trash Bin.
+       * Keeping the trash inside the dataset payload means it survives a
+       * reload or dataset switch, is encrypted with a PIN-protected dataset,
+       * and never leaks into another dataset.
+       */
+      function stampSessionMetadata() {
+        if (!store.metadata) store.metadata = {};
+        store.metadata.navState = { ...navState };
+        store.metadata.navHistory = Array.isArray(navHistory) ? navHistory.slice(-100) : [];
+        if (trashBin.length) {
+          store.metadata.trash = trashBin.slice(0, MAX_TRASH_SIZE);
+        } else {
+          delete store.metadata.trash;
+        }
+      }
+
+      /** Refill the in-memory Trash Bin from a freshly loaded dataset. */
+      function restoreTrashFromMetadata() {
+        trashBin.length = 0;
+        const saved = store.metadata && store.metadata.trash;
+        if (!Array.isArray(saved)) return;
+        saved.slice(0, MAX_TRASH_SIZE).forEach(item => {
+          const card = item && item.card;
+          if (!card || typeof card !== 'object' || typeof card.id !== 'string') return;
+          // A card that is live again (e.g. restored by another copy of the
+          // data) is not trash.
+          if (store.cards && store.cards[card.id]) return;
+          trashBin.push({ card, deletedAt: Number(item.deletedAt) || Date.now() });
+        });
+      }
+
       async function saveNow() {
         const savingStore = store;
         const savingKey = instanceKey;
@@ -1350,9 +1400,7 @@ import {
           const key = instanceKey || 'nested_cards_store';
           const startTime = performance.now();
 
-          if (!store.metadata) store.metadata = {};
-          store.metadata.navState = { ...navState };
-          store.metadata.navHistory = Array.isArray(navHistory) ? navHistory.slice(-100) : [];
+          stampSessionMetadata();
 
           // Await the write; an untracked idle callback can outlive a dataset switch.
           const doSave = async () => {
@@ -1463,9 +1511,7 @@ import {
         if (!savePending) return;
         if (storageWriteLock) { savePending = false; return; }
         const key = instanceKey || 'nested_cards_store';
-        if (!store.metadata) store.metadata = {};
-        store.metadata.navState = { ...navState };
-        store.metadata.navHistory = Array.isArray(navHistory) ? navHistory.slice(-100) : [];
+        stampSessionMetadata();
         try {
           await persistStoreNow(key);
         } catch (e) {
@@ -2017,6 +2063,7 @@ import {
           if (store.metadata && Array.isArray(store.metadata.navHistory)) {
             setNavHistory(store.metadata.navHistory.slice(-100));
           }
+          restoreTrashFromMetadata();
 
           const pinMigrated = stripLegacyPinMetadata();
           const repaired = validateStoreConsistency();
@@ -2064,6 +2111,7 @@ import {
                 });
                 if (store.metadata && store.metadata.navState) setNavState({ ...navState, ...store.metadata.navState });
                 if (store.metadata && Array.isArray(store.metadata.navHistory)) setNavHistory(store.metadata.navHistory.slice(-100));
+                restoreTrashFromMetadata();
                 const filePinMigrated = stripLegacyPinMetadata();
                 const fileRepaired = validateStoreConsistency();
                 const fileTypedChanged = migrateTypedCards();

@@ -541,6 +541,8 @@ import { migrateCard as coreMigrateCard } from '@core/migrations.js';
         // survive the import-time ID remap.
         delete metadata.navState;
         delete metadata.navHistory;
+        // Deleted cards stay out of backups.
+        delete metadata.trash;
         return {
           exportType: 'instance',
           formatVersion: 2,
@@ -2830,6 +2832,12 @@ import { migrateCard as coreMigrateCard } from '@core/migrations.js';
         wrapper.appendChild(input);
         renderChips();
         wrapper.getTags = () => Array.from(tagSet);
+        // Add tags from outside the editor (e.g. tag suggestions) without
+        // touching the store, so the rest of the form keeps its unsaved text.
+        wrapper.addTags = (tags) => {
+          (tags || []).forEach(t => normalizeTagInput(String(t)).forEach(n => tagSet.add(n)));
+          renderChips();
+        };
         wrapper.focusInput = () => input.focus();
         return wrapper;
       }

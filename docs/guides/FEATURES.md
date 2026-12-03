@@ -39,7 +39,7 @@ Every note in CardSpoke is a card with a title, a body and optional tags. A card
 
 - **Rich Text** (Appearance) turns on Markdown-style formatting and a toolbar for bold, italic, headings and lists.
 - **Undo and redo** with `Ctrl+Z` and `Ctrl+Y` (or `Ctrl+Shift+Z`), or the undo button in the header.
-- **Trash Bin** (menu) keeps deleted cards until you restore them or delete them for good.
+- **Trash Bin** (menu) keeps deleted cards until you restore them or delete them for good. The 100 most recently deleted cards are saved with the dataset, so they survive a reload; backups leave them out.
 - The save indicator shows when your changes are safely saved on this device.
 
 ## Your collections (datasets)
