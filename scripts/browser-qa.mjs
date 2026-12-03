@@ -1129,6 +1129,244 @@ await scenario('data-export-formats', async () => {
   await context.close();
 });
 
+// Regressions found in the 2026-12 audit ──────────────────────────────────
+await scenario('rich-text-links-and-inline', async () => {
+  const errors = [];
+  const { context, page } = await freshPage(errors);
+  await context.addInitScript(() => { try { localStorage.setItem('cardspoke_richtext', 'true'); } catch (e) {} });
+  await page.goto(BASE);
+  await page.waitForSelector('#main');
+  await createCardViaUI(page, 'Target', 'target body');
+  await createCardViaUI(page, 'Rich',
+    '# Heading with [[Target]]\n- item **bold** and [[Target]]\nsee [[Target]] and [[Nowhere]], _em_ but snake_case_name <b>raw</b>');
+  const view = await page.evaluate(() => {
+    const body = document.querySelector('.rich-body');
+    return {
+      links: body.querySelectorAll('.card-link').length,
+      missing: body.querySelectorAll('.card-link-missing').length,
+      listBold: !!body.querySelector('li strong'),
+      em: Array.from(body.querySelectorAll('em')).map(e => e.textContent).join('|'),
+      rawTags: body.querySelectorAll('b').length,
+      text: body.textContent
+    };
+  });
+  check('rich text renders [[links]] in headings, lists and paragraphs', view.links === 3, String(view.links));
+  check('rich text marks a missing link target', view.missing === 1);
+  check('bold renders inside list items', view.listBold);
+  check('underscores inside words are not italics', view.em === 'em' && view.text.includes('snake_case_name'), view.em);
+  check('card text is never parsed as HTML', view.rawTags === 0 && view.text.includes('<b>raw</b>'));
+  await page.click('.rich-body p .card-link');
+  await page.waitForFunction(() => document.querySelector('.card-detail-title')?.textContent === 'Target', null, { timeout: 8000 });
+  check('rich text link navigates to the card', true);
+  check('no console/page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+});
+
+await scenario('redo-shortcut-and-trash', async () => {
+  const errors = [];
+  const { context, page } = await freshPage(errors);
+  await page.goto(BASE);
+  await page.waitForSelector('#main');
+  await createCardViaUI(page, 'Keeper');
+  await createCardViaUI(page, 'Doomed');
+  await goHome(page);
+  const has = t => page.evaluate(title => Object.values(window.store.cards).some(c => c.title === title), t);
+  await page.evaluate(() => window.deleteCard(Object.values(window.store.cards).find(c => c.title === 'Doomed').id));
+  await page.locator('body').press('Control+z');
+  check('Ctrl+Z restores the deleted card', await has('Doomed'));
+  await page.locator('body').press('Control+Shift+Z');
+  check('Ctrl+Shift+Z redoes the delete', !(await has('Doomed')));
+  check('Ctrl+Shift+Z does not undo a second step', await has('Keeper'));
+  await openMenu(page);
+  await page.click('#menuTrashBin');
+  await page.waitForSelector('.modal-overlay.show .modal');
+  check('a redone delete is still recoverable from the trash',
+    /Doomed/.test(await page.locator('.modal-overlay.show .modal').last().textContent()));
+  check('no console/page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+});
+
+await scenario('trash-restore-parent-without-children', async () => {
+  const errors = [];
+  const { context, page } = await freshPage(errors);
+  await page.goto(BASE);
+  await page.waitForSelector('#main');
+  await createCardViaUI(page, 'Parent P');
+  const parentId = await page.evaluate(() => {
+    const p = Object.values(window.store.cards).find(c => c.title === 'Parent P');
+    window.createCard('Kid K', '', p.id);
+    window.deleteCard(p.id);
+    return p.id;
+  });
+  await goHome(page);
+  await openMenu(page);
+  await page.click('#menuTrashBin');
+  const row = page.locator('.modal-overlay.show .modal-body > div', { hasText: 'Parent P' });
+  await row.locator('button', { hasText: 'Restore' }).click();
+  await page.waitForFunction(id => !!window.store.cards[id], parentId, { timeout: 8000 });
+  const dangling = await page.evaluate(id =>
+    window.store.cards[id].children.filter(c => !window.store.cards[c]).length, parentId);
+  check('restored parent lists no missing children', dangling === 0, String(dangling));
+  await page.keyboard.press('Escape');
+  await page.locator('#main .card-tile', { hasText: 'Parent P' }).click();
+  await page.click('.card-detail-actions .btn-primary', { force: true });
+  await page.waitForSelector('#cardTitle', { timeout: 8000 });
+  check('restored parent opens in the editor',
+    !/Render failed/.test(await page.locator('#main').textContent()));
+  // Restoring the child afterwards re-attaches it to the parent.
+  await openMenu(page);
+  await page.click('#menuTrashBin');
+  await page.locator('.modal-overlay.show .modal-body > div', { hasText: 'Kid K' })
+    .locator('button', { hasText: 'Restore' }).click();
+  const reattached = await page.evaluate(id => {
+    const kid = Object.values(window.store.cards).find(c => c.title === 'Kid K');
+    return !!kid && window.store.cards[id].children.includes(kid.id) && !window.store.rootOrder.includes(kid.id);
+  }, parentId);
+  check('a child restored later re-attaches to its parent', reattached);
+  check('no console/page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+});
+
+await scenario('search-highlight-tags-and-filters', async () => {
+  const errors = [];
+  const { context, page } = await freshPage(errors);
+  await page.goto(BASE);
+  await page.waitForSelector('#main');
+  await createCardViaUI(page, 'R&D plan a mark', 'a mark of quality');
+  await page.evaluate(() => {
+    const first = Object.values(window.store.cards)[0];
+    window.setTags(first.id, ['bug']);
+    // More cards than the 100-result cap, with the only "rare" tag past it.
+    for (let i = 0; i < 130; i++) {
+      const id = window.createCard('Filler ' + i, 'filler body', null, true, true);
+      if (i === 125) window.setTags(id, ['rare']);
+    }
+    window.save();
+  });
+  await goHome(page);
+  const search = async q => {
+    await page.fill('#searchInput', q);
+    await page.press('#searchInput', 'Enter');
+    await page.waitForFunction(() => !/Searching\.\.\./.test(document.getElementById('main').textContent), null, { timeout: 8000 });
+    await page.waitForTimeout(150);
+    return page.evaluate(() => Array.from(document.querySelectorAll('#main .card-tile .card-title')).map(e => e.textContent));
+  };
+  const hl = await search('plan a');
+  check('multi-term highlight leaves the title text intact', hl[0] === 'R&D plan a mark', hl[0]);
+  check('highlight wraps matches in <mark>', await page.locator('#main .card-tile mark').count() > 0);
+  const tagHits = await search('#bug');
+  check('#tag search finds a short tag', tagHits.length === 1 && tagHits[0] === 'R&D plan a mark', tagHits.join(','));
+
+  // Advanced Search: tag filter beyond the first 100 matches.
+  await openMenu(page);
+  await page.click('#menuAdvancedSearch');
+  const adv = page.locator('.modal-overlay.show .modal').last();
+  await adv.locator('select').first().selectOption('rare');
+  await adv.locator('button', { hasText: 'Search' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#main .card-tile').length === 1, null, { timeout: 8000 })
+    .catch(() => {});
+  const rare = await page.evaluate(() => Array.from(document.querySelectorAll('#main .card-tile .card-title')).map(e => e.textContent));
+  check('Advanced Search tag filter sees cards past the result cap', rare.join(',') === 'Filler 125', rare.slice(0, 3).join(','));
+
+  // Advanced Search: bookmarked-only.
+  await page.evaluate(() => {
+    const c = Object.values(window.store.cards).find(x => x.title === 'Filler 7');
+    window.store.bookmarks = [c.id];
+    window.save();
+  });
+  await openMenu(page);
+  await page.click('#menuAdvancedSearch');
+  const adv2 = page.locator('.modal-overlay.show .modal').last();
+  await adv2.locator('input[type=checkbox]').first().check({ force: true });
+  await adv2.locator('button', { hasText: 'Search' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#main .card-tile').length === 1, null, { timeout: 8000 })
+    .catch(() => {});
+  const marked = await page.evaluate(() => Array.from(document.querySelectorAll('#main .card-tile .card-title')).map(e => e.textContent));
+  check('Advanced Search bookmarked-only returns the bookmarked card', marked.join(',') === 'Filler 7', marked.slice(0, 3).join(','));
+  check('no console/page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+});
+
+await scenario('duplicate-cancel-and-escape-guard', async () => {
+  const errors = [];
+  const { context, page } = await freshPage(errors);
+  await page.goto(BASE);
+  await page.waitForSelector('#main');
+  await createCardViaUI(page, 'Solo', 'body');
+  const count = () => page.evaluate(() => Object.keys(window.store.cards).length);
+  await page.locator('.card-detail-actions button', { hasText: 'Duplicate' }).click();
+  await page.waitForSelector('.modal-overlay.show .modal');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check('dismissing the duplicate dialog creates nothing', await count() === 1, String(await count()));
+  await page.locator('.card-detail-actions button', { hasText: 'Duplicate' }).click();
+  await page.locator('.modal-overlay.show .modal button', { hasText: 'Only This Card' }).click();
+  await page.waitForFunction(() => Object.keys(window.store.cards).length === 2, null, { timeout: 8000 });
+  check('"Only This Card" still duplicates', true);
+
+  // Escape with unsaved text asks before discarding.
+  await page.click('.card-detail-actions .btn-primary', { force: true });
+  await page.waitForSelector('#cardBody');
+  await page.fill('#cardBody', 'typed but not saved');
+  await page.keyboard.press('Escape');
+  const dialog = page.locator('.modal-overlay.show .modal', { hasText: 'unsaved changes' });
+  await dialog.waitFor({ timeout: 8000 });
+  await dialog.locator('button', { hasText: 'Keep Editing' }).click();
+  check('Escape keeps typed text until the discard is confirmed',
+    await page.inputValue('#cardBody') === 'typed but not saved');
+  check('no console/page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+});
+
+await scenario('txt-outline-and-shared-json-import', async () => {
+  const errors = [];
+  const { context, page } = await freshPage(errors);
+  await page.goto(BASE);
+  await page.waitForSelector('#main');
+  await openMenu(page);
+  await page.click('#menuUpload');
+  await page.click('#tab-btn-txt');
+  await page.setInputFiles('#fileInputTXT', {
+    name: 'outline.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('Parent\n\tChild A\n\t\tGrandchild\n\tChild B\nSecond\n        Deep\n')
+  });
+  await page.waitForFunction(() => Object.keys(window.store.cards).length >= 6, null, { timeout: 8000 }).catch(() => {});
+  const tree = await page.evaluate(() => {
+    const byTitle = t => Object.values(window.store.cards).find(c => c.title === t);
+    const parentOf = t => { const c = byTitle(t); return c && c.parentId ? window.store.cards[c.parentId].title : null; };
+    return {
+      roots: window.store.rootOrder.map(id => window.store.cards[id].title),
+      a: parentOf('Child A'), g: parentOf('Grandchild'), b: parentOf('Child B'), deep: parentOf('Deep')
+    };
+  });
+  check('tab-indented outline keeps its hierarchy',
+    tree.roots.join(',') === 'Parent,Second' && tree.a === 'Parent' && tree.g === 'Child A' && tree.b === 'Parent',
+    JSON.stringify(tree));
+  check('over-indented line nests under the previous card', tree.deep === 'Second', String(tree.deep));
+
+  // The Share dialog's JSON (a nested card tree) imports as cards.
+  if (await page.locator('#uploadModal.show').count() === 0) {
+    await openMenu(page);
+    await page.click('#menuUpload');
+  }
+  await page.click('#tab-btn-json');
+  const before = await page.evaluate(() => Object.keys(window.store.cards).length);
+  await page.setInputFiles('#fileInputJSON', {
+    name: 'shared.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ id: 'x1', title: 'Shared Root', body: 'hello', tags: ['s'],
+      children: [{ id: 'x2', title: 'Shared Kid', body: '', tags: [], children: [] }] }))
+  });
+  await page.waitForFunction(n => Object.keys(window.store.cards).length === n + 2, before, { timeout: 8000 }).catch(() => {});
+  const shared = await page.evaluate(() => {
+    const root = Object.values(window.store.cards).find(c => c.title === 'Shared Root');
+    const kid = Object.values(window.store.cards).find(c => c.title === 'Shared Kid');
+    return !!root && !!kid && kid.parentId === root.id && root.children.includes(kid.id) && root.tags.join() === 's';
+  });
+  check('shared card JSON imports the card and its children', shared);
+  check('no console/page errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+});
+
 await scenario('boot-error-message', async () => {
   // A missing bundle must produce a readable message, not a blank page or a
   // second error from a doomed ESM fallback.

@@ -380,36 +380,8 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
             container.appendChild(document.createTextNode(textBefore));
           }
           
-          // Find the card ID
-          const cardId = findCardByName(link.cardName);
-          
-          // Create clickable link
-          const linkEl = h('span', { 
-            className: cardId ? 'card-link' : 'card-link-missing',
-            style: 'cursor: pointer;',
-            title: cardId ? `Go to: ${link.cardName}` : `Card not found: ${link.cardName} (click to create)`
-          }, link.cardName);
-          
-          // Add click handler
-          linkEl.addEventListener('click', async e => {
-            e.stopPropagation();
-            if (cardId) {
-              // Card exists, navigate to it
-              goTo('read', { cardId });
-            } else {
-              // Card doesn't exist, offer to create it
-              if (await showConfirmDialog(`Card "${link.cardName}" doesn't exist. Create it?`, {
-                title: 'Create Linked Card',
-                confirmLabel: 'Create Card',
-                cancelLabel: 'Cancel',
-                confirmClassName: 'btn btn-primary'
-              })) {
-                const newId = createCard(link.cardName, '', null);
-                goTo('edit', { cardId: newId });
-              }
-            }
-          });
-          
+          const linkEl = createCardLinkEl(link.cardName);
+
           container.appendChild(linkEl);
           lastIndex = link.endIndex;
         });
@@ -423,6 +395,75 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
         return container;
       }
 
+      /**
+       * Build the clickable element for a [[Card Name]] link. Shared by the
+       * plain and rich text body renderers.
+       * @param {string} cardName
+       * @returns {HTMLElement}
+       */
+      function createCardLinkEl(cardName) {
+        const cardId = findCardByName(cardName);
+        const linkEl = h('span', {
+          className: cardId ? 'card-link' : 'card-link-missing',
+          style: 'cursor: pointer;',
+          title: cardId ? `Go to: ${cardName}` : `Card not found: ${cardName} (click to create)`
+        }, cardName);
+
+        linkEl.addEventListener('click', async e => {
+          e.stopPropagation();
+          if (cardId) {
+            // Card exists, navigate to it
+            goTo('read', { cardId });
+          } else {
+            // Card doesn't exist, offer to create it
+            if (await showConfirmDialog(`Card "${cardName}" doesn't exist. Create it?`, {
+              title: 'Create Linked Card',
+              confirmLabel: 'Create Card',
+              cancelLabel: 'Cancel',
+              confirmClassName: 'btn btn-primary'
+            })) {
+              const newId = createCard(cardName, '', null);
+              goTo('edit', { cardId: newId });
+            }
+          }
+        });
+        return linkEl;
+      }
+
+      /**
+       * Append one line of rich text to a parent element as DOM nodes:
+       * [[Card Name]] links, **bold** and _italic_. Everything else stays a
+       * text node, so card text can never be parsed as HTML.
+       * @param {HTMLElement} parent
+       * @param {string} text
+       */
+      function appendRichInline(parent, text) {
+        const pattern = /\[\[([^\]]+)\]\]|\*\*(.+?)\*\*|_([^_\s](?:.*?[^\s])?)_(?![A-Za-z0-9_])/g;
+        let lastIndex = 0;
+        let m;
+        while ((m = pattern.exec(text)) !== null) {
+          // An underscore inside a word (snake_case, URLs) is not emphasis.
+          if (m[3] !== undefined && m.index > 0 && /[A-Za-z0-9_]/.test(text[m.index - 1])) {
+            pattern.lastIndex = m.index + 1;
+            continue;
+          }
+          if (m.index > lastIndex) {
+            parent.appendChild(document.createTextNode(text.substring(lastIndex, m.index)));
+          }
+          if (m[1] !== undefined) {
+            parent.appendChild(createCardLinkEl(m[1].trim()));
+          } else {
+            const el = document.createElement(m[2] !== undefined ? 'strong' : 'em');
+            appendRichInline(el, m[2] !== undefined ? m[2] : m[3]);
+            parent.appendChild(el);
+          }
+          lastIndex = pattern.lastIndex;
+        }
+        if (lastIndex < text.length) {
+          parent.appendChild(document.createTextNode(text.substring(lastIndex)));
+        }
+      }
+
       function renderRichTextBody(text) {
         const container = h('div', { className: 'card-detail-body rich-body', role: 'article' });
         if (!text) return container;
@@ -432,24 +473,21 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
           if (/^#{1,3} /.test(line)) {
             if (listEl) { container.appendChild(listEl); listEl = null; }
             const level = line.match(/^#+/)[0].length;
-            const title = line.replace(/^#{1,3} /, '');
-            const header = h(`h${level}`, {}, title);
+            const header = document.createElement(`h${level}`);
+            appendRichInline(header, line.replace(/^#{1,3} /, ''));
             container.appendChild(header);
             return;
           }
           if (/^-\s+/.test(line)) {
             if (!listEl) listEl = document.createElement('ul');
             const li = document.createElement('li');
-            li.textContent = line.replace(/^-\s+/, '');
+            appendRichInline(li, line.replace(/^-\s+/, ''));
             listEl.appendChild(li);
             return;
           }
           if (listEl) { container.appendChild(listEl); listEl = null; }
           const para = document.createElement('p');
-          let html = escapeHtml(line)
-            .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-            .replace(/_(.+?)_/g, '<em>$1</em>');
-          para.innerHTML = html;
+          appendRichInline(para, line);
           container.appendChild(para);
         });
         if (listEl) container.appendChild(listEl);
@@ -498,12 +536,18 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
         actions.appendChild(h('button', {
           className: 'btn',
           onclick: async () => {
-            const choice = await showConfirmDialog('Duplicate this card with all of its children?', {
+            // Escape, the close button and the backdrop cancel (null) instead
+            // of silently duplicating "only this card".
+            const choice = await showChoiceDialog('Duplicate this card with all of its children?', {
               title: 'Duplicate Card',
-              confirmLabel: 'With Children',
-              cancelLabel: 'Only This Card',
-              confirmClassName: 'btn btn-primary'
+              dismissValue: null,
+              actions: [
+                { label: 'Cancel', value: null, className: 'btn' },
+                { label: 'Only This Card', value: false, className: 'btn' },
+                { label: 'With Children', value: true, className: 'btn btn-primary', autoFocus: true }
+              ]
             });
+            if (choice === null || choice === undefined) return;
             const newId = duplicateCard(card.id, choice);
             if (newId) {
               showToast('Card duplicated successfully');
@@ -867,6 +911,8 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
           const kidsWrap = h('div', { className: 'form-children' });
           card.children.forEach(cid => {
             const c = store.cards[cid];
+            // A dangling child id (e.g. older data) must not break the editor.
+            if (!c) return;
             const row = h('div', { className: 'form-child-row' });
             const chInp = h('input', { type: 'text', value: c.title, className: 'form-input form-child-input', 'aria-label': 'Child card title' });
             chInp.addEventListener('input', () => { setDirty(true); });
@@ -985,7 +1031,13 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
         main.appendChild(loadingDiv);
         
         // Use multi-dataset fuzzy search for typo-tolerant results
-        fuzzySearchMultiDataset(query, scope).then(fuzzyResults => {
+        // Advanced Search filters must see every match, not just the top 100,
+        // so the cap is applied after filtering in that case.
+        const SEARCH_RESULT_LIMIT = 100;
+        const hasSearchFilters = (() => {
+          try { return !!sessionStorage.getItem('searchFilters'); } catch (err) { return false; }
+        })();
+        fuzzySearchMultiDataset(query, scope, hasSearchFilters ? { limit: Infinity } : {}).then(fuzzyResults => {
           // Remove loading indicator
           loadingDiv.remove();
 
@@ -1006,7 +1058,8 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
               
               // Filter by bookmark status
               if (filters.bookmarkOnly) {
-                fuzzyResults = fuzzyResults.filter(result => result.card.bookmarked === true);
+                fuzzyResults = fuzzyResults.filter(result =>
+                  result.datasetId === (instanceKey || 'nested_cards_store') && isBookmarked(result.card.id));
               }
               
               // Filter by date
@@ -1031,6 +1084,8 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
                 });
               }
               
+              fuzzyResults = fuzzyResults.slice(0, SEARCH_RESULT_LIMIT);
+
               // Clear filters after use
               sessionStorage.removeItem('searchFilters');
             }
@@ -1137,29 +1192,30 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
                   }, result.datasetName);
                   cardEl.style.position = 'relative';
                   cardEl.appendChild(datasetBadge);
+                }
 
-                  // Results from another dataset must switch to it before
-                  // opening — the card does not exist in the current store.
-                  const activeKey = instanceKey || 'nested_cards_store';
-                  if (result.datasetId && result.datasetId !== activeKey) {
-                    cardEl.onclick = async () => {
-                      // Flush the current dataset's pending save to ITS key
-                      // before switching, so a stale timer can't misfile it.
-                      await flushPendingSave();
-                      localStorage.setItem('activeInstance', result.datasetId);
-                      setInstanceKey(result.datasetId);
-                      await load();
-                      if (typeof reconcilePluginsAfterDatasetSwitch === 'function') {
-                        await reconcilePluginsAfterDatasetSwitch();
-                      }
-                      if (store.cards && store.cards[card.id]) {
-                        goTo('read', { cardId: card.id });
-                      } else {
-                        render();
-                      }
-                      showToast('Switched to dataset: ' + result.datasetName);
-                    };
-                  }
+                // Results from another dataset (scope "all" or a specific
+                // other dataset) must switch to it before opening — the card
+                // does not exist in the current store.
+                const activeKey = instanceKey || 'nested_cards_store';
+                if (result.datasetId && result.datasetId !== activeKey) {
+                  cardEl.onclick = async () => {
+                    // Flush the current dataset's pending save to ITS key
+                    // before switching, so a stale timer can't misfile it.
+                    await flushPendingSave();
+                    localStorage.setItem('activeInstance', result.datasetId);
+                    setInstanceKey(result.datasetId);
+                    await load();
+                    if (typeof reconcilePluginsAfterDatasetSwitch === 'function') {
+                      await reconcilePluginsAfterDatasetSwitch();
+                    }
+                    if (store.cards && store.cards[card.id]) {
+                      goTo('read', { cardId: card.id });
+                    } else {
+                      render();
+                    }
+                    showToast('Switched to dataset: ' + (result.datasetName || result.datasetId));
+                  };
                 }
 
                 // Add match quality indicator
@@ -1206,6 +1262,10 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
           runRenderCleanup();
           renderBreadcrumbs();
           main.innerHTML = '';
+          // "dirty" tracks unsaved text in the card editor. Once the editor is
+          // gone there is nothing left to lose, so a stale flag must not make
+          // the browser warn about unsaved changes on close.
+          if (navState.page !== 'edit' && dirty) setDirty(false);
           switch (navState.page) {
             case 'read':
               renderReadOnlyCard();
@@ -1771,7 +1831,16 @@ import { vnodeToDOM, applyPatch } from '@core/plugin-vnode.js';
       function openSelectedSearchResult() {
         if (!searchResultsState.items.length) return;
         const target = searchResultsState.items[searchResultsState.selectedIndex];
-        if (target?.card?.id) goTo('read', { cardId: target.card.id });
+        if (!target?.card?.id) return;
+        // A result from another dataset has to switch datasets first; its
+        // tile's click handler does that, so reuse it.
+        const activeKey = instanceKey || 'nested_cards_store';
+        const el = searchResultsState.elements[searchResultsState.selectedIndex];
+        if (target.datasetId && target.datasetId !== activeKey) {
+          if (el) el.click();
+          return;
+        }
+        goTo('read', { cardId: target.card.id });
       }
 
       if (header.homeBtn) header.homeBtn.onclick = () => {

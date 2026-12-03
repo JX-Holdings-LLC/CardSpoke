@@ -3620,15 +3620,25 @@
   }
   function highlightText(text, query) {
     if (!query || !text) return document.createTextNode(text || "");
-    const terms = query.split(/\s+/).filter(Boolean).map((t) => t.toLowerCase());
+    const terms = query.split(/\s+/).filter(Boolean).map((t) => t.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     if (!terms.length) return document.createTextNode(text);
-    let html = escapeHtml(text);
-    terms.forEach((term) => {
-      const safeTerm = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      html = html.replace(new RegExp(safeTerm, "gi"), (match) => `<mark>${match}</mark>`);
-    });
+    terms.sort((a, b) => b.length - a.length);
+    const pattern = new RegExp(terms.join("|"), "gi");
     const span = document.createElement("span");
-    span.innerHTML = html;
+    let lastIndex = 0;
+    let m;
+    while ((m = pattern.exec(text)) !== null) {
+      if (!m[0]) {
+        pattern.lastIndex++;
+        continue;
+      }
+      if (m.index > lastIndex) span.appendChild(document.createTextNode(text.substring(lastIndex, m.index)));
+      const mark = document.createElement("mark");
+      mark.textContent = m[0];
+      span.appendChild(mark);
+      lastIndex = pattern.lastIndex;
+    }
+    if (lastIndex < text.length) span.appendChild(document.createTextNode(text.substring(lastIndex)));
     return span;
   }
   function trapFocus(modal) {
@@ -4150,17 +4160,20 @@
     const results = [];
     const queryLower = query.toLowerCase().trim();
     const queryTerms = queryLower.split(/\s+/).filter(Boolean);
+    const isTagQuery = queryLower.length > 1 && queryLower[0] === "#";
+    const tagQuery = isTagQuery ? queryLower.slice(1) : queryLower;
     Object.values(store2.cards).forEach((card) => {
       const titleText = (card.title || "").toLowerCase();
       const bodyText = (card.body || "").toLowerCase();
       const tags = Array.isArray(card.tags) ? card.tags : [];
       const exactTitleMatch = titleText.includes(queryLower);
       const exactBodyMatch = bodyText.includes(queryLower);
-      const exactTagMatch = tags.some((tag) => tag.toLowerCase().includes(queryLower));
+      const exactTagMatch = tags.some((tag) => tag.toLowerCase().includes(tagQuery));
       const titleScore = fuzzyMatchScore(queryLower, card.title || "");
       const bodyScore = fuzzyMatchScore(queryLower, card.body || "") * 0.55;
-      const tagScore = tags.length ? Math.max(...tags.map((tag) => fuzzyMatchScore(queryLower, tag) * 0.9), 0) : 0;
-      const totalScore = Math.max(titleScore, bodyScore, tagScore);
+      const tagScore = tags.length ? Math.max(...tags.map((tag) => fuzzyMatchScore(tagQuery, tag) * 0.9), 0) : 0;
+      const namedTagScore = isTagQuery && tags.some((tag) => tag.toLowerCase() === tagQuery) ? 100 : 0;
+      const totalScore = Math.max(titleScore, bodyScore, tagScore, namedTagScore);
       const hasDirectMatch = exactTitleMatch || exactBodyMatch || exactTagMatch;
       const threshold = hasDirectMatch ? EXACT_MATCH_THRESHOLD : queryTerms.length > 1 ? MULTI_TERM_APPROX_THRESHOLD : SINGLE_TERM_APPROX_THRESHOLD;
       if (totalScore >= threshold) {
@@ -4176,13 +4189,13 @@
     results.sort((a, b) => b.score - a.score);
     return results;
   }
-  async function fuzzySearchMultiDataset(query, scope = "current") {
+  async function fuzzySearchMultiDataset(query, scope = "current", opts = {}) {
     if (!query || query.trim() === "") {
       return [];
     }
     const currentKey = typeof instanceKey !== "undefined" && instanceKey || "nested_cards_store";
     const currentName = store && store.metadata && store.metadata.name || currentKey;
-    const MAX_RESULTS = 100;
+    const MAX_RESULTS = typeof opts.limit === "number" ? opts.limit : 100;
     const searchableKeys = scope === "all" && typeof getAllDatasetKeys === "function" ? getAllDatasetKeys() : scope !== "current" && scope !== "all" ? [scope] : [currentKey];
     const allResults = [];
     for (const key of searchableKeys) {
@@ -6556,6 +6569,36 @@ Export an unencrypted copy anyway?`,
       showToast("Invalid import: data must be an object", "error");
       throw new Error("Invalid import data structure");
     }
+    if (!pkg.cards && !Array.isArray(pkg) && typeof pkg.title === "string") {
+      const flatCards = {};
+      let counter = 0;
+      const flatten = (node, parentId, depth) => {
+        if (!node || typeof node !== "object" || Array.isArray(node) || depth > 200) return null;
+        const id = "shared_" + counter++;
+        const card = {
+          id,
+          title: typeof node.title === "string" ? node.title : "",
+          body: typeof node.body === "string" ? node.body : "",
+          tags: Array.isArray(node.tags) ? node.tags.filter((t) => typeof t === "string") : [],
+          parentId,
+          children: [],
+          createdAt: typeof node.createdAt === "number" ? node.createdAt : Date.now(),
+          updatedAt: typeof node.updatedAt === "number" ? node.updatedAt : Date.now()
+        };
+        flatCards[id] = card;
+        (Array.isArray(node.children) ? node.children : []).forEach((child) => {
+          const childId = flatten(child, id, depth + 1);
+          if (childId) card.children.push(childId);
+        });
+        return id;
+      };
+      const rootId = flatten(pkg, null, 0);
+      pkg = { cards: flatCards, rootIds: rootId ? [rootId] : [] };
+    }
+    if (!pkg.cards && pkg.exportType !== "plugins" && !pkg.plugins) {
+      showToast("Nothing to import: this file contains no cards", "error");
+      throw new Error("Import contains no cards");
+    }
     if (pkg.cards && (typeof pkg.cards !== "object" || Array.isArray(pkg.cards))) {
       showToast("Invalid import: cards must be an object", "error");
       throw new Error("Invalid cards structure");
@@ -6764,18 +6807,23 @@ Do you want to import the plugins?
   function importTXT(text, mode = "outline", location2 = "root") {
     const createdIds = [];
     if (mode === "outline") {
-      const lines = text.split("\n").filter((l) => l.trim());
+      const lines = text.split(/\r?\n/).filter((l) => l.trim());
       const stack = [];
-      lines.forEach((line) => {
-        const indent = line.search(/\S/);
-        const title = line.trim();
-        const depth = Math.floor(indent / 2);
-        const parentId = depth > 0 && stack[depth - 1] ? stack[depth - 1] : location2 === "root" ? null : location2;
-        const id = createCard(title, "", parentId);
-        stack[depth] = id;
-        stack.length = depth + 1;
-        createdIds.push(id);
-      });
+      const groupedUndo = window.startUndoGroup && window.startUndoGroup("import outline");
+      try {
+        lines.forEach((line) => {
+          const lead = line.match(/^\s*/)[0].replace(/\t/g, "  ");
+          const title = line.trim();
+          const depth = Math.min(Math.floor(lead.length / 2), stack.length);
+          const parentId = depth > 0 ? stack[depth - 1] : location2 === "root" ? null : location2;
+          const id = createCard(title, "", parentId);
+          stack[depth] = id;
+          stack.length = depth + 1;
+          createdIds.push(id);
+        });
+      } finally {
+        if (groupedUndo && window.endUndoGroup) window.endUndoGroup();
+      }
       showToast("Imported outline successfully");
       render();
     } else if (mode === "append") {
@@ -8487,28 +8535,7 @@ This action cannot be undone!`, {
         const textBefore = text.substring(lastIndex, link.startIndex);
         container.appendChild(document.createTextNode(textBefore));
       }
-      const cardId = findCardByName(link.cardName);
-      const linkEl = h("span", {
-        className: cardId ? "card-link" : "card-link-missing",
-        style: "cursor: pointer;",
-        title: cardId ? `Go to: ${link.cardName}` : `Card not found: ${link.cardName} (click to create)`
-      }, link.cardName);
-      linkEl.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        if (cardId) {
-          goTo("read", { cardId });
-        } else {
-          if (await showConfirmDialog(`Card "${link.cardName}" doesn't exist. Create it?`, {
-            title: "Create Linked Card",
-            confirmLabel: "Create Card",
-            cancelLabel: "Cancel",
-            confirmClassName: "btn btn-primary"
-          })) {
-            const newId = createCard(link.cardName, "", null);
-            goTo("edit", { cardId: newId });
-          }
-        }
-      });
+      const linkEl = createCardLinkEl(link.cardName);
       container.appendChild(linkEl);
       lastIndex = link.endIndex;
     });
@@ -8517,6 +8544,56 @@ This action cannot be undone!`, {
       container.appendChild(document.createTextNode(textAfter));
     }
     return container;
+  }
+  function createCardLinkEl(cardName) {
+    const cardId = findCardByName(cardName);
+    const linkEl = h("span", {
+      className: cardId ? "card-link" : "card-link-missing",
+      style: "cursor: pointer;",
+      title: cardId ? `Go to: ${cardName}` : `Card not found: ${cardName} (click to create)`
+    }, cardName);
+    linkEl.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (cardId) {
+        goTo("read", { cardId });
+      } else {
+        if (await showConfirmDialog(`Card "${cardName}" doesn't exist. Create it?`, {
+          title: "Create Linked Card",
+          confirmLabel: "Create Card",
+          cancelLabel: "Cancel",
+          confirmClassName: "btn btn-primary"
+        })) {
+          const newId = createCard(cardName, "", null);
+          goTo("edit", { cardId: newId });
+        }
+      }
+    });
+    return linkEl;
+  }
+  function appendRichInline(parent, text) {
+    const pattern = /\[\[([^\]]+)\]\]|\*\*(.+?)\*\*|_([^_\s](?:.*?[^\s])?)_(?![A-Za-z0-9_])/g;
+    let lastIndex = 0;
+    let m;
+    while ((m = pattern.exec(text)) !== null) {
+      if (m[3] !== void 0 && m.index > 0 && /[A-Za-z0-9_]/.test(text[m.index - 1])) {
+        pattern.lastIndex = m.index + 1;
+        continue;
+      }
+      if (m.index > lastIndex) {
+        parent.appendChild(document.createTextNode(text.substring(lastIndex, m.index)));
+      }
+      if (m[1] !== void 0) {
+        parent.appendChild(createCardLinkEl(m[1].trim()));
+      } else {
+        const el = document.createElement(m[2] !== void 0 ? "strong" : "em");
+        appendRichInline(el, m[2] !== void 0 ? m[2] : m[3]);
+        parent.appendChild(el);
+      }
+      lastIndex = pattern.lastIndex;
+    }
+    if (lastIndex < text.length) {
+      parent.appendChild(document.createTextNode(text.substring(lastIndex)));
+    }
   }
   function renderRichTextBody(text) {
     const container = h("div", { className: "card-detail-body rich-body", role: "article" });
@@ -8530,15 +8607,15 @@ This action cannot be undone!`, {
           listEl = null;
         }
         const level = line.match(/^#+/)[0].length;
-        const title = line.replace(/^#{1,3} /, "");
-        const header2 = h(`h${level}`, {}, title);
+        const header2 = document.createElement(`h${level}`);
+        appendRichInline(header2, line.replace(/^#{1,3} /, ""));
         container.appendChild(header2);
         return;
       }
       if (/^-\s+/.test(line)) {
         if (!listEl) listEl = document.createElement("ul");
         const li = document.createElement("li");
-        li.textContent = line.replace(/^-\s+/, "");
+        appendRichInline(li, line.replace(/^-\s+/, ""));
         listEl.appendChild(li);
         return;
       }
@@ -8547,8 +8624,7 @@ This action cannot be undone!`, {
         listEl = null;
       }
       const para = document.createElement("p");
-      let html = escapeHtml(line).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/_(.+?)_/g, "<em>$1</em>");
-      para.innerHTML = html;
+      appendRichInline(para, line);
       container.appendChild(para);
     });
     if (listEl) container.appendChild(listEl);
@@ -8587,12 +8663,16 @@ This action cannot be undone!`, {
     actions.appendChild(h("button", {
       className: "btn",
       onclick: async () => {
-        const choice = await showConfirmDialog("Duplicate this card with all of its children?", {
+        const choice = await showChoiceDialog("Duplicate this card with all of its children?", {
           title: "Duplicate Card",
-          confirmLabel: "With Children",
-          cancelLabel: "Only This Card",
-          confirmClassName: "btn btn-primary"
+          dismissValue: null,
+          actions: [
+            { label: "Cancel", value: null, className: "btn" },
+            { label: "Only This Card", value: false, className: "btn" },
+            { label: "With Children", value: true, className: "btn btn-primary", autoFocus: true }
+          ]
         });
+        if (choice === null || choice === void 0) return;
         const newId = duplicateCard(card.id, choice);
         if (newId) {
           showToast("Card duplicated successfully");
@@ -8932,6 +9012,7 @@ ${prefix}`;
       const kidsWrap = h("div", { className: "form-children" });
       card.children.forEach((cid) => {
         const c = store.cards[cid];
+        if (!c) return;
         const row = h("div", { className: "form-child-row" });
         const chInp = h("input", { type: "text", value: c.title, className: "form-input form-child-input", "aria-label": "Child card title" });
         chInp.addEventListener("input", () => {
@@ -9048,7 +9129,15 @@ ${prefix}`;
       style: "padding: 0.75rem; margin-bottom: 0.75rem; background: var(--bg-secondary); border-radius: 0.5rem; font-size: 0.875rem; color: var(--text-secondary);"
     }, "Searching...");
     main.appendChild(loadingDiv);
-    fuzzySearchMultiDataset(query, scope).then((fuzzyResults) => {
+    const SEARCH_RESULT_LIMIT = 100;
+    const hasSearchFilters = (() => {
+      try {
+        return !!sessionStorage.getItem("searchFilters");
+      } catch (err) {
+        return false;
+      }
+    })();
+    fuzzySearchMultiDataset(query, scope, hasSearchFilters ? { limit: Infinity } : {}).then((fuzzyResults) => {
       loadingDiv.remove();
       try {
         const filtersStr = sessionStorage.getItem("searchFilters");
@@ -9062,7 +9151,7 @@ ${prefix}`;
             });
           }
           if (filters.bookmarkOnly) {
-            fuzzyResults = fuzzyResults.filter((result) => result.card.bookmarked === true);
+            fuzzyResults = fuzzyResults.filter((result) => result.datasetId === (instanceKey || "nested_cards_store") && isBookmarked(result.card.id));
           }
           if (filters.dateFilter) {
             const now = Date.now();
@@ -9081,6 +9170,7 @@ ${prefix}`;
               return card.createdAt && card.createdAt >= startTime || card.updatedAt && card.updatedAt >= startTime;
             });
           }
+          fuzzyResults = fuzzyResults.slice(0, SEARCH_RESULT_LIMIT);
           sessionStorage.removeItem("searchFilters");
         }
       } catch (err) {
@@ -9180,24 +9270,24 @@ ${prefix}`;
               }, result.datasetName);
               cardEl.style.position = "relative";
               cardEl.appendChild(datasetBadge);
-              const activeKey = instanceKey || "nested_cards_store";
-              if (result.datasetId && result.datasetId !== activeKey) {
-                cardEl.onclick = async () => {
-                  await flushPendingSave();
-                  localStorage.setItem("activeInstance", result.datasetId);
-                  setInstanceKey(result.datasetId);
-                  await load();
-                  if (typeof reconcilePluginsAfterDatasetSwitch === "function") {
-                    await reconcilePluginsAfterDatasetSwitch();
-                  }
-                  if (store.cards && store.cards[card.id]) {
-                    goTo("read", { cardId: card.id });
-                  } else {
-                    render();
-                  }
-                  showToast("Switched to dataset: " + result.datasetName);
-                };
-              }
+            }
+            const activeKey = instanceKey || "nested_cards_store";
+            if (result.datasetId && result.datasetId !== activeKey) {
+              cardEl.onclick = async () => {
+                await flushPendingSave();
+                localStorage.setItem("activeInstance", result.datasetId);
+                setInstanceKey(result.datasetId);
+                await load();
+                if (typeof reconcilePluginsAfterDatasetSwitch === "function") {
+                  await reconcilePluginsAfterDatasetSwitch();
+                }
+                if (store.cards && store.cards[card.id]) {
+                  goTo("read", { cardId: card.id });
+                } else {
+                  render();
+                }
+                showToast("Switched to dataset: " + (result.datasetName || result.datasetId));
+              };
             }
             if (result.approximate) {
               const matchBadge = h("span", {
@@ -9236,6 +9326,7 @@ ${prefix}`;
       runRenderCleanup();
       renderBreadcrumbs();
       main.innerHTML = "";
+      if (navState.page !== "edit" && dirty) setDirty(false);
       switch (navState.page) {
         case "read":
           renderReadOnlyCard();
@@ -9634,7 +9725,14 @@ ${prefix}`;
   function openSelectedSearchResult() {
     if (!searchResultsState.items.length) return;
     const target = searchResultsState.items[searchResultsState.selectedIndex];
-    if (target?.card?.id) goTo("read", { cardId: target.card.id });
+    if (!target?.card?.id) return;
+    const activeKey = instanceKey || "nested_cards_store";
+    const el = searchResultsState.elements[searchResultsState.selectedIndex];
+    if (target.datasetId && target.datasetId !== activeKey) {
+      if (el) el.click();
+      return;
+    }
+    goTo("read", { cardId: target.card.id });
   }
   if (header.homeBtn) header.homeBtn.onclick = () => {
     goTo("list", { cardId: null });
@@ -9915,6 +10013,10 @@ ${prefix}`;
     if (!cardData || !cardData.id) return;
     const id = cardData.id;
     const restored = typeof cloneCard === "function" ? cloneCard(cardData) : cardData;
+    restored.children = (restored.children || []).filter((childId) => {
+      const child = store.cards[childId];
+      return child && child.parentId === id;
+    });
     store.cards[id] = restored;
     if (!Array.isArray(store.rootOrder)) store.rootOrder = [];
     const parent = restored.parentId ? store.cards[restored.parentId] : null;
@@ -10745,7 +10847,7 @@ ${prefix}`;
     }, description: "Upload data" },
     "ctrl+/": { action: () => showKeyboardHelp(), description: "Show this help" },
     "ctrl+z": { action: () => undo(), description: "Undo last action" },
-    "ctrl+y": { action: () => redo(), description: "Redo last action" },
+    "ctrl+y": { action: () => redo(), description: "Redo last action (also Ctrl+Shift+Z)" },
     "escape": { action: () => handleEscape(), description: "Close modals/go back" },
     "alt+t": { action: () => {
       header.themeToggle.click();
@@ -10755,12 +10857,16 @@ ${prefix}`;
       if (navState.page === "read" && navState.cardId) {
         const card = store.cards[navState.cardId];
         if (card) {
-          const choice = await showConfirmDialog("Duplicate this card with all of its children?", {
+          const choice = await showChoiceDialog("Duplicate this card with all of its children?", {
             title: "Duplicate Card",
-            confirmLabel: "With Children",
-            cancelLabel: "Only This Card",
-            confirmClassName: "btn btn-primary"
+            dismissValue: null,
+            actions: [
+              { label: "Cancel", value: null, className: "btn" },
+              { label: "Only This Card", value: false, className: "btn" },
+              { label: "With Children", value: true, className: "btn btn-primary", autoFocus: true }
+            ]
           });
+          if (choice === null || choice === void 0) return;
           const newId = duplicateCard(navState.cardId, choice);
           if (newId) {
             showToast("Card duplicated successfully");
@@ -10825,6 +10931,17 @@ ${prefix}`;
       return;
     }
     if (navHistory.length > 0) {
+      if (navState.page === "edit" && dirty) {
+        showConfirmDialog("You have unsaved changes on this card. Discard them?", {
+          title: "Discard Changes",
+          confirmLabel: "Discard",
+          cancelLabel: "Keep Editing",
+          confirmClassName: "btn btn-danger"
+        }).then((discard) => {
+          if (discard) goBack();
+        });
+        return;
+      }
       goBack();
     }
   }
@@ -11597,6 +11714,10 @@ ${prefix}`;
       const codeMatch = /^Key([A-Z])$/.exec(e.code || "");
       if (codeMatch) key = codeMatch[1].toLowerCase();
     }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && /^[a-z]$/.test(key)) {
+      if (key !== "z" || e.altKey) return;
+      key = "y";
+    }
     if (e.ctrlKey || e.metaKey) key = "ctrl+" + key;
     if (e.altKey) key = "alt+" + key;
     const shortcut = shortcuts[key];
@@ -11644,7 +11765,7 @@ ${prefix}`;
     modalBody.appendChild(sysSection);
     const statsSection = h("div", { style: "margin-bottom: var(--space-xl); padding: var(--space-lg); background: var(--bg-secondary); border-radius: var(--radius);" });
     statsSection.appendChild(h("div", { style: "font-weight: 700; margin-bottom: var(--space-md); font-size: var(--text-lg);" }, "📈 Card Statistics"));
-    const bookmarkedCount = Object.values(store.cards).filter((c) => c.bookmarked).length;
+    const bookmarkedCount = (store.bookmarks || []).filter((id) => store.cards[id]).length;
     const withTagsCount = Object.values(store.cards).filter((c) => c.tags && c.tags.length > 0).length;
     const withChildrenCount = Object.values(store.cards).filter((c) => c.children && c.children.length > 0).length;
     const stats = [

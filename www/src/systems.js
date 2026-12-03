@@ -137,6 +137,14 @@ import {
         if (!cardData || !cardData.id) return;
         const id = cardData.id;
         const restored = typeof cloneCard === 'function' ? cloneCard(cardData) : cardData;
+        // Only list children that are actually back. A child still in the
+        // trash re-attaches itself (below, via parent.children.push) when it
+        // is restored; keeping its id here would leave a dangling reference
+        // that breaks the read and edit views.
+        restored.children = (restored.children || []).filter(childId => {
+          const child = store.cards[childId];
+          return child && child.parentId === id;
+        });
         store.cards[id] = restored;
         if (!Array.isArray(store.rootOrder)) store.rootOrder = [];
         const parent = restored.parentId ? store.cards[restored.parentId] : null;
@@ -1153,7 +1161,7 @@ import {
         'ctrl+u': { action: () => { menu.upload.click(); closeMenu(); }, description: 'Upload data' },
         'ctrl+/': { action: () => showKeyboardHelp(), description: 'Show this help' },
         'ctrl+z': { action: () => undo(), description: 'Undo last action' },
-        'ctrl+y': { action: () => redo(), description: 'Redo last action' },
+        'ctrl+y': { action: () => redo(), description: 'Redo last action (also Ctrl+Shift+Z)' },
         'escape': { action: () => handleEscape(), description: 'Close modals/go back' },
         'alt+t': { action: () => { header.themeToggle.click(); }, description: 'Toggle theme' },
         'alt+c': { action: () => toggleViewMode(), description: 'Toggle compact view' },
@@ -1161,12 +1169,16 @@ import {
           if (navState.page === 'read' && navState.cardId) {
             const card = store.cards[navState.cardId];
             if (card) {
-              const choice = await showConfirmDialog('Duplicate this card with all of its children?', {
+              const choice = await showChoiceDialog('Duplicate this card with all of its children?', {
                 title: 'Duplicate Card',
-                confirmLabel: 'With Children',
-                cancelLabel: 'Only This Card',
-                confirmClassName: 'btn btn-primary'
+                dismissValue: null,
+                actions: [
+                  { label: 'Cancel', value: null, className: 'btn' },
+                  { label: 'Only This Card', value: false, className: 'btn' },
+                  { label: 'With Children', value: true, className: 'btn btn-primary', autoFocus: true }
+                ]
               });
+              if (choice === null || choice === undefined) return;
               const newId = duplicateCard(navState.cardId, choice);
               if (newId) {
                 showToast('Card duplicated successfully');
@@ -1247,6 +1259,16 @@ import {
         }
         // Otherwise go back if we can
         if (navHistory.length > 0) {
+          // Escape is easy to hit by accident; don't throw away typed text.
+          if (navState.page === 'edit' && dirty) {
+            showConfirmDialog('You have unsaved changes on this card. Discard them?', {
+              title: 'Discard Changes',
+              confirmLabel: 'Discard',
+              cancelLabel: 'Keep Editing',
+              confirmClassName: 'btn btn-danger'
+            }).then(discard => { if (discard) goBack(); });
+            return;
+          }
           goBack();
         }
       }
@@ -1954,6 +1976,13 @@ import {
           const codeMatch = /^Key([A-Z])$/.exec(e.code || '');
           if (codeMatch) key = codeMatch[1].toLowerCase();
         }
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && /^[a-z]$/.test(key)) {
+          // Ctrl/Cmd+Shift+Z is the conventional redo. Every other
+          // Ctrl+Shift+<letter> chord belongs to the browser (hard reload,
+          // private window, dev tools) and must not run the unshifted action.
+          if (key !== 'z' || e.altKey) return;
+          key = 'y';
+        }
         if (e.ctrlKey || e.metaKey) key = 'ctrl+' + key;
         if (e.altKey) key = 'alt+' + key;
         
@@ -2020,7 +2049,7 @@ import {
         const statsSection = h('div', { style: 'margin-bottom: var(--space-xl); padding: var(--space-lg); background: var(--bg-secondary); border-radius: var(--radius);' });
         statsSection.appendChild(h('div', { style: 'font-weight: 700; margin-bottom: var(--space-md); font-size: var(--text-lg);' }, '📈 Card Statistics'));
         
-        const bookmarkedCount = Object.values(store.cards).filter(c => c.bookmarked).length;
+        const bookmarkedCount = (store.bookmarks || []).filter(id => store.cards[id]).length;
         const withTagsCount = Object.values(store.cards).filter(c => c.tags && c.tags.length > 0).length;
         const withChildrenCount = Object.values(store.cards).filter(c => c.children && c.children.length > 0).length;
         

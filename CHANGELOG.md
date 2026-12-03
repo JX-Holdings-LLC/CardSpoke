@@ -91,6 +91,33 @@ The format follows Keep a Changelog and the project uses semantic versioning whe
 
 ### Fixed
 
+- **Audit fixes, 2026-12-03.**
+  - Rich text: `[[Card Name]]` links now work when formatting is on, and bold
+    and italic render inside list items and headings. Underscores inside
+    words (`snake_case`, URLs) are no longer turned into italics.
+  - `Ctrl+Shift+Z` redoes instead of undoing a second step, and other
+    `Ctrl+Shift+<letter>` browser chords no longer trigger app shortcuts.
+  - Restoring a parent card from the Trash Bin without its children no longer
+    breaks its read and edit views.
+  - Search highlighting no longer garbles titles that contain `&` or that
+    match more than one search term.
+  - Tag chips in Tag Manager find their cards (a `#tag` search matches tags).
+  - Advanced Search: "Only show bookmarked cards" works, and the tag,
+    bookmark and date filters apply to every match rather than the first 100.
+  - Search results from another dataset switch to it before opening, for any
+    search scope and for the keyboard as well as the mouse.
+  - The Duplicate dialog can be cancelled; dismissing it no longer creates a
+    copy.
+  - Escape in the card editor asks before discarding typed text, and the
+    browser no longer warns about unsaved changes after an edit was cancelled.
+  - TXT outline import keeps the hierarchy for tab-indented and over-indented
+    lines and is a single undo step.
+  - JSON copied from the Share dialog can be imported, as its tip says. A JSON
+    file with no cards is rejected instead of reporting "Imported 0 cards".
+  - Opening a tagged card no longer stalls on large datasets.
+  - Dependencies: updated transitive packages flagged by `npm audit`, and
+    Electron 44.4.5 → 44.12.0 in the desktop lockfile.
+
 - `[[Card Name]]` links show as plain names in card previews instead of
   raw brackets.
 - Footer links were default browser blue, unreadable in dark mode.
