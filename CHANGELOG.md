@@ -8,6 +8,10 @@ The format follows Keep a Changelog and the project uses semantic versioning whe
 
 ## [Unreleased]
 
+---
+
+## [0.21.2] - 2026-12-03
+
 ### Release infrastructure migration — 2026-10-20
 
 - Adopt the unified release manifest, version-advance validation, manual main-only planning, complete artifact staging, and verified draft publisher. Preserve local packaging, existing updater trust, and distribution identities.
@@ -90,6 +94,52 @@ The format follows Keep a Changelog and the project uses semantic versioning whe
   "Your information, your way."
 
 ### Fixed
+
+- **Audit fixes, 2026-12-03.**
+  - Rich text: `[[Card Name]]` links now work when formatting is on, and bold
+    and italic render inside list items and headings. Underscores inside
+    words (`snake_case`, URLs) are no longer turned into italics.
+  - `Ctrl+Shift+Z` redoes instead of undoing a second step, and other
+    `Ctrl+Shift+<letter>` browser chords no longer trigger app shortcuts.
+  - Restoring a parent card from the Trash Bin without its children no longer
+    breaks its read and edit views.
+  - Search highlighting no longer garbles titles that contain `&` or that
+    match more than one search term.
+  - Tag chips in Tag Manager find their cards (a `#tag` search matches tags).
+  - Advanced Search: "Only show bookmarked cards" works, and the tag,
+    bookmark and date filters apply to every match rather than the first 100.
+  - Search results from another dataset switch to it before opening, for any
+    search scope and for the keyboard as well as the mouse.
+  - The Duplicate dialog can be cancelled; dismissing it no longer creates a
+    copy.
+  - Escape in the card editor asks before discarding typed text, and the
+    browser no longer warns about unsaved changes after an edit was cancelled.
+  - TXT outline import keeps the hierarchy for tab-indented and over-indented
+    lines and is a single undo step.
+  - JSON copied from the Share dialog can be imported, as its tip says. A JSON
+    file with no cards is rejected instead of reporting "Imported 0 cards".
+  - Opening a tagged card no longer stalls on large datasets.
+  - The Trash Bin is saved with its dataset (in `metadata.trash`, up to 100
+    cards) and survives a reload or dataset switch. Backups leave it out.
+  - Renaming, merging or deleting a tag in Tag Manager is one undoable step,
+    refreshes the page behind the dialog, and is no longer reverted on a card
+    when an earlier edit to that card is undone. Undo and redo of an edit now
+    replay only the fields that edit changed.
+  - In the card editor, deleting a child row or picking a suggested tag keeps
+    the title, body and tags typed so far.
+  - Undoing the creation of the card on screen returns to its parent or the
+    card list instead of "Card not found".
+  - Card tile previews of formatted cards show text, not Markdown symbols.
+  - A pending save is written when the tab is closed, hidden or sent to the
+    background, so the last change is not lost to the save delay.
+  - Local File datasets ask for file access again after a reload instead of
+    failing each save. Not yet verified in a browser with a real file picker.
+  - Plugins are no longer switched off when a dataset is reloaded or switched.
+    On desktop, any change made outside the app (for example with the CLI)
+    disabled every enabled plugin in the open dataset; switching between two
+    datasets that share a plugin did the same in the browser.
+  - Dependencies: updated transitive packages flagged by `npm audit`, and
+    Electron 44.4.5 → 44.12.0 in the desktop lockfile.
 
 - `[[Card Name]]` links show as plain names in card previews instead of
   raw brackets.

@@ -541,6 +541,8 @@ import { migrateCard as coreMigrateCard } from '@core/migrations.js';
         // survive the import-time ID remap.
         delete metadata.navState;
         delete metadata.navHistory;
+        // Deleted cards stay out of backups.
+        delete metadata.trash;
         return {
           exportType: 'instance',
           formatVersion: 2,
@@ -855,6 +857,41 @@ import { migrateCard as coreMigrateCard } from '@core/migrations.js';
           throw new Error('Invalid import data structure');
         }
 
+        // The Share dialog's "Copy as JSON" produces a single card, optionally
+        // with nested child objects, rather than a backup with a cards map.
+        // Flatten it into the backup shape so it imports as promised.
+        if (!pkg.cards && !Array.isArray(pkg) && typeof pkg.title === 'string') {
+          const flatCards = {};
+          let counter = 0;
+          const flatten = (node, parentId, depth) => {
+            if (!node || typeof node !== 'object' || Array.isArray(node) || depth > 200) return null;
+            const id = 'shared_' + (counter++);
+            const card = {
+              id,
+              title: typeof node.title === 'string' ? node.title : '',
+              body: typeof node.body === 'string' ? node.body : '',
+              tags: Array.isArray(node.tags) ? node.tags.filter(t => typeof t === 'string') : [],
+              parentId,
+              children: [],
+              createdAt: typeof node.createdAt === 'number' ? node.createdAt : Date.now(),
+              updatedAt: typeof node.updatedAt === 'number' ? node.updatedAt : Date.now()
+            };
+            flatCards[id] = card;
+            (Array.isArray(node.children) ? node.children : []).forEach(child => {
+              const childId = flatten(child, id, depth + 1);
+              if (childId) card.children.push(childId);
+            });
+            return id;
+          };
+          const rootId = flatten(pkg, null, 0);
+          pkg = { cards: flatCards, rootIds: rootId ? [rootId] : [] };
+        }
+
+        if (!pkg.cards && pkg.exportType !== 'plugins' && !pkg.plugins) {
+          showToast('Nothing to import: this file contains no cards', 'error');
+          throw new Error('Import contains no cards');
+        }
+
         // Validate cards object
         if (pkg.cards && (typeof pkg.cards !== 'object' || Array.isArray(pkg.cards))) {
           showToast('Invalid import: cards must be an object', 'error');
@@ -1123,19 +1160,28 @@ import { migrateCard as coreMigrateCard } from '@core/migrations.js';
       function importTXT(text, mode = 'outline', location = 'root') {
         const createdIds = [];
         if (mode === 'outline') {
-          const lines = text.split('\n').filter(l => l.trim());
+          const lines = text.split(/\r?\n/).filter(l => l.trim());
           const stack = [];
-          lines.forEach(line => {
-            const indent = line.search(/\S/);
-            const title = line.trim();
-            const depth = Math.floor(indent / 2);
-            const parentId = depth > 0 && stack[depth - 1] ? stack[depth - 1] :
-                           (location === 'root' ? null : location);
-            const id = createCard(title, '', parentId);
-            stack[depth] = id;
-            stack.length = depth + 1;
-            createdIds.push(id);
-          });
+          // One undo step for the whole outline, not one per line.
+          const groupedUndo = window.startUndoGroup && window.startUndoGroup('import outline');
+          try {
+            lines.forEach(line => {
+              // A tab is one indent level (two spaces). A line can be at most
+              // one level deeper than the line above it, so over-indented
+              // lines nest under the previous card instead of falling to root.
+              const lead = line.match(/^\s*/)[0].replace(/\t/g, '  ');
+              const title = line.trim();
+              const depth = Math.min(Math.floor(lead.length / 2), stack.length);
+              const parentId = depth > 0 ? stack[depth - 1] :
+                             (location === 'root' ? null : location);
+              const id = createCard(title, '', parentId);
+              stack[depth] = id;
+              stack.length = depth + 1;
+              createdIds.push(id);
+            });
+          } finally {
+            if (groupedUndo && window.endUndoGroup) window.endUndoGroup();
+          }
           showToast('Imported outline successfully');
           render();
         } else if (mode === 'append') {
@@ -2786,6 +2832,12 @@ import { migrateCard as coreMigrateCard } from '@core/migrations.js';
         wrapper.appendChild(input);
         renderChips();
         wrapper.getTags = () => Array.from(tagSet);
+        // Add tags from outside the editor (e.g. tag suggestions) without
+        // touching the store, so the rest of the form keeps its unsaved text.
+        wrapper.addTags = (tags) => {
+          (tags || []).forEach(t => normalizeTagInput(String(t)).forEach(n => tagSet.add(n)));
+          renderChips();
+        };
         wrapper.focusInput = () => input.focus();
         return wrapper;
       }
@@ -2817,13 +2869,17 @@ import { migrateCard as coreMigrateCard } from '@core/migrations.js';
        */
       function getRelatedCards(cardId, limit = 10) {
         if (!cardId) return [];
-        const cardTags = getTags(cardId);
+        // Sync the kernel once. The getTags() wrapper re-syncs the whole
+        // store on every call, which made this loop quadratic and froze the
+        // card view for seconds on large datasets.
+        _syncStoreToKernel();
+        const cardTags = _kernel.getTags(cardId);
         if (cardTags.length === 0) return [];
         const related = [];
         for (const id of Object.keys(store.cards)) {
           if (id === cardId) continue;
           const otherCard = store.cards[id];
-          const otherTags = getTags(id);
+          const otherTags = _kernel.getTags(id);
           const matchedTags = cardTags.filter(t => otherTags.includes(t));
           if (matchedTags.length > 0) {
             related.push({

@@ -180,6 +180,17 @@ try {
   check('both cards are in the app after the reload',
     await page.evaluate(() => ['Desktop Card', 'From the CLI'].every((t) => Object.values(window.store.cards).some((c) => c.title === t))));
 
+  // Reloading must not switch the plugin off. Wait past the save delay so a
+  // wrongly persisted "disabled" flag would have reached the file.
+  await page.waitForSelector('#__desktopBadge', { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  const pluginAfterReload = {
+    store: await page.evaluate(() => window.store.plugins['desktop-badge'] && window.store.plugins['desktop-badge'].enabled),
+    file: JSON.parse(fs.readFileSync(datasetFile, 'utf8')).plugins['desktop-badge']?.enabled
+  };
+  check('plugin stays enabled after an outside change is reloaded',
+    pluginAfterReload.store === true && pluginAfterReload.file === true, JSON.stringify(pluginAfterReload));
+
   check('no console/page errors on first launch', errors.length === 0, errors.join(' | '));
   await app.close();
 

@@ -637,4 +637,21 @@ test.after(async () => {
   }
 });
 
+test('reload teardown does not switch the plugin off in the newly loaded dataset', async () => {
+  // A dataset reloaded after an outside change (or a second dataset with the
+  // same plugin) is already in window.store when the old runtime is torn
+  // down. Persisting "disabled" there silently turned the plugin off.
+  const dom = freshHarness();
+  const id = await Plugin.install(loadSample('themes/forest.json'));
+  assert.is(window.store.plugins[id].enabled, true);
+
+  await Plugin.teardownForReload(id);
+  assert.not.ok(Plugin.get(id), 'runtime instance is gone');
+  assert.not.ok(appliedCss(dom, id), 'CSS removed by the teardown');
+  assert.is(window.store.plugins[id].enabled, true, 'persisted flag is left alone');
+
+  await Plugin.syncFromStore();
+  assert.ok(Plugin.get(id) && Plugin.get(id).enabled, 'plugin comes back enabled');
+});
+
 test.run();

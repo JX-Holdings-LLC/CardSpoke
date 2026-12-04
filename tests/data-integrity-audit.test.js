@@ -444,4 +444,52 @@ test('#372 a raw encrypted dataset backup (rootOrder shape) imports too', async 
   assert.ok(layer.store.rootOrder.includes(imported.id));
 });
 
+// ── 2026-12 audit: tag rename vs. undo, undo off a vanished card ──────────
+
+test('undoing an earlier edit does not revert a later global tag rename', () => {
+  const { context, store } = createAppLayer({
+    cards: { a: card('a', 'A', 'first', { tags: ['old'] }), b: card('b', 'B', '', { tags: ['old'] }) },
+    rootOrder: ['a', 'b']
+  });
+  context.updateCard('a', { body: 'second' });
+  assert.is(context.renameTag('old', 'new'), 2);
+  context.undo(); // the rename itself is one step
+  assert.equal(plain(store.cards.a.tags), ['old']);
+  assert.equal(plain(store.cards.b.tags), ['old']);
+  context.redo();
+  assert.equal(plain(store.cards.a.tags), ['new']);
+  assert.equal(plain(store.cards.b.tags), ['new']);
+  context.undoStack.pop(); // drop the rename entry: only the body edit is left
+  context.undo();
+  assert.is(store.cards.a.body, 'first', 'the body edit is undone');
+  assert.equal(plain(store.cards.a.tags), ['new'], 'the later tag rename survives');
+});
+
+test('deleting a tag everywhere is a single undoable step', () => {
+  const { context, store } = createAppLayer({
+    cards: { a: card('a', 'A', '', { tags: ['x', 'y'] }), b: card('b', 'B', '', { tags: ['x'] }) },
+    rootOrder: ['a', 'b']
+  });
+  assert.is(context.deleteTagGlobal('x'), 2);
+  assert.is(context.undoStack.length, 1);
+  context.undo();
+  assert.equal(plain(store.cards.a.tags), ['x', 'y']);
+  assert.equal(plain(store.cards.b.tags), ['x']);
+});
+
+test('undoing the creation of the card on screen steps out to its parent', () => {
+  const { context } = createAppLayer({ cards: { p: card('p', 'P') }, rootOrder: ['p'] });
+  const kid = context.createCard('Kid', '', 'p');
+  context.navState = { mode: 'cardspoke', page: 'read', cardId: kid, parentId: null, searchQuery: '' };
+  context.undo();
+  assert.is(context.navState.page, 'read');
+  assert.is(context.navState.cardId, 'p');
+
+  const top = context.createCard('Top', '', null);
+  context.navState = { mode: 'cardspoke', page: 'read', cardId: top, parentId: null, searchQuery: '' };
+  context.undo();
+  assert.is(context.navState.page, 'list');
+  assert.is(context.navState.cardId, null);
+});
+
 test.run();

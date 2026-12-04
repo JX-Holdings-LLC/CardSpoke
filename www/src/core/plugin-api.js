@@ -1068,7 +1068,11 @@ let nextDomHandleId = 1;
       const instance = plugins.get(id);
       if (!instance) return;
       if (instance.enabled) {
-        await this.disable(id);
+        // Runtime teardown only. By now window.store already holds the newly
+        // loaded dataset; persisting "disabled" would switch this plugin off
+        // in THAT dataset whenever it has the same plugin enabled (a dataset
+        // reloaded after an outside change, or two datasets sharing a plugin).
+        await this.disable(id, { persist: false });
       } else {
         this._removeCSS(id);
         this._cleanupResources(id);
@@ -1194,7 +1198,7 @@ let nextDomHandleId = 1;
       console.log('[Plugin] Enabled:', id);
     },
 
-    disable: async function(id) {
+    disable: async function(id, opts) {
       const instance = plugins.get(id);
       if (!instance) {
         throw new Error('Plugin not found: ' + id);
@@ -1242,7 +1246,7 @@ let nextDomHandleId = 1;
       clearCardRender(id);
 
       instance.enabled = false;
-      this._persistEnabledState(id, false);
+      if (!opts || opts.persist !== false) this._persistEnabledState(id, false);
       console.log('[Plugin] Disabled:', id);
     },
 

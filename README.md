@@ -10,7 +10,7 @@ There is no account to create and no cloud to trust. Your cards are saved on you
 
 **[Open CardSpoke in your browser](https://jx-holdings-llc.github.io/CardSpoke/)** · [Desktop app](#get-cardspoke) · [Build a plugin](#build-plugins)
 
-*Public Preview 0.21.1. Free and open source under the Apache License 2.0.*
+*Public Preview 0.21.2. Free and open source under the Apache License 2.0.*
 
 ## Get CardSpoke
 

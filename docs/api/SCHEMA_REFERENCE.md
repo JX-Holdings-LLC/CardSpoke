@@ -2,7 +2,7 @@
 
 This file summarizes the persisted data model and schema versioning rules used by CardSpoke.
 
-**Current App Version:** 0.21.1 | **Schema Version:** 4 | **Release Date:** 2026-09-17
+**Current App Version:** 0.21.2 | **Schema Version:** 4 | **Release Date:** 2026-12-03
 
 ## Versioning
 

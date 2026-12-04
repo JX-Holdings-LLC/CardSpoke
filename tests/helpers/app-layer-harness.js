@@ -57,6 +57,8 @@ export function createAppLayer(opts = {}) {
     undoStack: [],
     redoStack: [],
     trashBin: [],
+    navState: { mode: 'cardspoke', page: 'list', cardId: null, parentId: null, searchQuery: '' },
+    setNavState(next) { context.navState = next; },
     MAX_UNDO_STACK: 50,
     MAX_TRASH_SIZE: 100,
     APP_VERSION: 'test',
@@ -90,7 +92,7 @@ export function createAppLayer(opts = {}) {
   vm.runInContext(slice(data, 'function _syncKernelToStore()', '// --- DATA (CRUD)'), context);
   vm.runInContext(slice(data, 'function createCard(', 'function getStorageTypeLabel('), context);
   vm.runInContext(slice(systems, 'function pushUndo(action, data)', 'function showTrashBin()'), context);
-  vm.runInContext(slice(systems, 'function renameTag(oldTag, newTag)', 'function showTagManager()'), context);
+  vm.runInContext(slice(systems, 'function retagAllCards(label, change)', 'function showTagManager()'), context);
   vm.runInContext(slice(storage, 'function validateStoreConsistency()', 'function migrateTypedCards()'), context);
   vm.runInContext(slice(data, 'function buildInstanceExport()', 'function importTXT('), context);
   // Replace the DOM download with a recorder (declared after the slice).

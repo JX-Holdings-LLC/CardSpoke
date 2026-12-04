@@ -17,7 +17,7 @@
 
 // =============================================================
 // CardSpoke JavaScript Application (Source)
-// Version: 0.21.1
+// Version: 0.21.2
 // Creator: Jeffrey Guntly (https://github.com/jxburros)
 // Maintainer: JX Holdings, LLC (https://jxholdings.com)
 // Schema: v4
@@ -135,15 +135,26 @@ function escapeHtml(str) {
  */
 function highlightText(text, query) {
   if (!query || !text) return document.createTextNode(text || '');
-  const terms = query.split(/\s+/).filter(Boolean).map(t => t.toLowerCase());
+  const terms = query.split(/\s+/).filter(Boolean)
+    .map(t => t.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (!terms.length) return document.createTextNode(text);
-  let html = escapeHtml(text);
-  terms.forEach(term => {
-    const safeTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    html = html.replace(new RegExp(safeTerm, 'gi'), match => `<mark>${match}</mark>`);
-  });
+  // One pass over the raw text with a single alternation, building text and
+  // <mark> nodes. Replacing term by term over escaped HTML let a later term
+  // match inside an entity (&amp;) or inside an earlier <mark> tag.
+  terms.sort((a, b) => b.length - a.length);
+  const pattern = new RegExp(terms.join('|'), 'gi');
   const span = document.createElement('span');
-  span.innerHTML = html;
+  let lastIndex = 0;
+  let m;
+  while ((m = pattern.exec(text)) !== null) {
+    if (!m[0]) { pattern.lastIndex++; continue; }
+    if (m.index > lastIndex) span.appendChild(document.createTextNode(text.substring(lastIndex, m.index)));
+    const mark = document.createElement('mark');
+    mark.textContent = m[0];
+    span.appendChild(mark);
+    lastIndex = pattern.lastIndex;
+  }
+  if (lastIndex < text.length) span.appendChild(document.createTextNode(text.substring(lastIndex)));
   return span;
 }
 
@@ -920,6 +931,9 @@ const header = {
         const results = [];
         const queryLower = query.toLowerCase().trim();
         const queryTerms = queryLower.split(/\s+/).filter(Boolean);
+        // Tags are stored without '#', but tag chips search for '#tag'.
+        const isTagQuery = queryLower.length > 1 && queryLower[0] === '#';
+        const tagQuery = isTagQuery ? queryLower.slice(1) : queryLower;
         
         Object.values(store.cards).forEach(card => {
           const titleText = (card.title || '').toLowerCase();
@@ -927,13 +941,15 @@ const header = {
           const tags = Array.isArray(card.tags) ? card.tags : [];
           const exactTitleMatch = titleText.includes(queryLower);
           const exactBodyMatch = bodyText.includes(queryLower);
-          const exactTagMatch = tags.some(tag => tag.toLowerCase().includes(queryLower));
+          const exactTagMatch = tags.some(tag => tag.toLowerCase().includes(tagQuery));
           const titleScore = fuzzyMatchScore(queryLower, card.title || '');
           const bodyScore = fuzzyMatchScore(queryLower, card.body || '') * 0.55;
           const tagScore = tags.length
-            ? Math.max(...tags.map(tag => fuzzyMatchScore(queryLower, tag) * 0.9), 0)
+            ? Math.max(...tags.map(tag => fuzzyMatchScore(tagQuery, tag) * 0.9), 0)
             : 0;
-          const totalScore = Math.max(titleScore, bodyScore, tagScore);
+          // A '#tag' query that names one of the card's tags is a direct hit.
+          const namedTagScore = isTagQuery && tags.some(tag => tag.toLowerCase() === tagQuery) ? 100 : 0;
+          const totalScore = Math.max(titleScore, bodyScore, tagScore, namedTagScore);
           const hasDirectMatch = exactTitleMatch || exactBodyMatch || exactTagMatch;
           const threshold = hasDirectMatch
             ? EXACT_MATCH_THRESHOLD
@@ -961,16 +977,19 @@ const header = {
        * Search across multiple datasets with optional scope
        * @param {string} query - Search query
        * @param {string} scope - Dataset scope: 'current', 'all', or specific dataset ID
+       * @param {{limit?: number}} [opts] - Result cap (default 100)
        * @returns {Promise<Array>} - Sorted results with scores and dataset info
        */
-      async function fuzzySearchMultiDataset(query, scope = 'current') {
+      async function fuzzySearchMultiDataset(query, scope = 'current', opts = {}) {
         if (!query || query.trim() === '') {
           return [];
         }
 
         const currentKey = (typeof instanceKey !== 'undefined' && instanceKey) || 'nested_cards_store';
         const currentName = (store && store.metadata && store.metadata.name) || currentKey;
-        const MAX_RESULTS = 100;
+        // Callers that filter the results further pass { limit: Infinity } and
+        // cap after filtering, so the filters see every match.
+        const MAX_RESULTS = typeof opts.limit === 'number' ? opts.limit : 100;
 
         // Datasets live in LocalStorage under two key shapes; enumerate them
         // directly (there is no separate dataset-manager runtime).

@@ -1,6 +1,6 @@
 # Plugin API reference
 
-CardSpoke 0.21.1 / schema 4. Distributed JSON package JavaScript runs in a
+CardSpoke 0.21.2 / schema 4. Distributed JSON package JavaScript runs in a
 dedicated worker with explicit `plugin-code` trust consent and host permission
 checks. It has no DOM. Workers are not a complete hostile-code sandbox.
 
