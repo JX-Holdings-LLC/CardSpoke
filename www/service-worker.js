@@ -10,7 +10,7 @@
 // cache namespace — and the worker's own bytes — change on every release.
 // A byte-identical worker is never re-installed by the browser, which is how
 // 0.18.1 shipped while returning users stayed pinned to the 0.18.0 cache.
-const CACHE_VERSION = 'cardspoke-app-shell-v0.21.2-public-1';
+const CACHE_VERSION = 'cardspoke-app-shell-v0.21.3-public-1';
 const APP_SHELL = [
   './',
   './index.html',

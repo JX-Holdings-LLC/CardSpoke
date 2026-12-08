@@ -10,6 +10,18 @@ The format follows Keep a Changelog and the project uses semantic versioning whe
 
 ---
 
+## [0.21.3] - 2026-12-08
+
+### Changed
+
+- Desktop and mobile are now CardSpoke's equal first priorities, with the web app supported as a secondary platform. The README, scope, release policy, developer, desktop, mobile, feature and getting-started guides and the AI contributor context now say so.
+
+### Added
+
+- The [Desktop & Mobile Plan](./docs/specifications/DESKTOP_MOBILE_PLAN.md): a minified bundle, theme tokens alongside raw CSS, a platform-neutral plugin UI vocabulary, Tauri shells for desktop and mobile, and device-to-device sync that merges non-conflicting changes and lets the user settle conflicts.
+
+---
+
 ## [0.21.2] - 2026-12-03
 
 ### Release infrastructure migration — 2026-10-20

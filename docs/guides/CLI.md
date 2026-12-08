@@ -1,6 +1,6 @@
 # CardSpoke CLI
 
-**Status:** current (experimental) · **Applies to:** 0.21.2, schema v4
+**Status:** current (experimental) · **Applies to:** 0.21.3, schema v4
 
 The CardSpoke CLI edits CardSpoke data from a terminal. It is built for
 scripts and AI agents: every command can print JSON, errors exit non-zero

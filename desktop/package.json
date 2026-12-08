@@ -2,7 +2,7 @@
   "name": "cardspoke-desktop",
   "private": true,
   "productName": "CardSpoke",
-  "version": "0.21.2",
+  "version": "0.21.3",
   "description": "A private, local-first notebook where every note is a card.",
   "main": "main.js",
   "author": "Jeffrey Guntly <https://github.com/jxburros>",
