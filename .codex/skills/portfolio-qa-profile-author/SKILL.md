@@ -22,7 +22,7 @@ description: "Use when creating or updating repo-specific `.ai/qa.md`, `.ai/qa.y
 - Canvas games needing screenshot QA: `Factory-Town`, `Cozyland`.
 - npm-built web apps (build/test commands live in `package.json`): `Pal-Plant`, `Era-Manifesto`, `AuraNotes`, `CardSpoke`, `Blobsmith`, `Secret-Census`, `Taskalatte`.
 - Backend + frontend split: `AI-Server-Studio` — root `npm test` covers the boundary.
-- Native/desktop wrappers to note as skip conditions: `Taskalatte` (Electron/Capacitor), `CardSpoke` (Capacitor), `Astra-log` (Tauri), `Pal-Plant` (Capacitor).
+- Native/desktop wrappers to note as skip conditions: `Taskalatte` (Electron/Capacitor), `CardSpoke` (Electron/Capacitor, moving to Tauri), `Astra-log` (Tauri), `Pal-Plant` (Capacitor).
 - Automation repos: `QAI-ality` (self-test plus config validator), `Issues-Handler` (Jest plus ncc build).
 
 ## Workflow

@@ -1,6 +1,6 @@
 # CardSpoke Feature Guide
 
-Everything CardSpoke 0.21.2 (Public Preview) can do, and where to find it. Open the menu with the ☰ button in the top right. New to CardSpoke? [Your first ten minutes](./GETTING_STARTED.md) is a shorter tour.
+Everything CardSpoke 0.21.3 (Public Preview) can do, and where to find it. Open the menu with the ☰ button in the top right. New to CardSpoke? [Your first ten minutes](./GETTING_STARTED.md) is a shorter tour.
 
 ## Cards
 
@@ -133,8 +133,9 @@ Details: [Storage & Privacy](../policies/STORAGE_AND_PRIVACY.md) and [Security &
 
 ## Not in this version
 
-- Sync between devices, cloud storage or real-time collaboration. Move cards between devices with a backup.
-- Published mobile apps. The browser version works on phones and tablets.
+- Published desktop and mobile apps. They are the current priority. Until then, the browser version works on phones and tablets.
+- Sync between devices. Sync without a server is planned (see the [Desktop & Mobile Plan](../specifications/DESKTOP_MOBILE_PLAN.md#5-device-to-device-sync)). For now, move cards between devices with a backup.
+- Cloud storage or real-time collaboration.
 - Translations into other languages.
 
 ## For maintainers

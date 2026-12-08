@@ -1,6 +1,6 @@
 # CardSpoke Documentation
 
-CardSpoke is a private, local-first notebook where every note is a card. This documentation describes the public 0.21.2 preview, maintained by [Jeffrey Guntly](https://github.com/jxburros) and [JX Holdings, LLC](https://jxholdings.com).
+CardSpoke is a private, local-first notebook where every note is a card, built for desktop and mobile, with a browser version you can try without installing anything. This documentation describes the public 0.21.3 preview, maintained by [Jeffrey Guntly](https://github.com/jxburros) and [JX Holdings, LLC](https://jxholdings.com).
 
 ## Choose a starting point
 
@@ -29,6 +29,7 @@ CardSpoke is a private, local-first notebook where every note is a card. This do
 | Understand how the source and plugin runtime fit together | [Code & Plugin System Handbook](./guides/CODE_AND_PLUGIN_SYSTEM_HANDBOOK.md) |
 | Review a change, with or without an AI agent | [AI & Contributor Context](./AI_CONTEXT.md) |
 | Prepare a release | [Release & Versioning](./policies/RELEASE_AND_VERSIONING.md) and [CHANGELOG](../CHANGELOG.md) |
+| See where CardSpoke is headed on desktop and mobile | [Desktop & Mobile Plan](./specifications/DESKTOP_MOBILE_PLAN.md) |
 | Build for phones (experimental, unpublished) | [Capacitor guide](./guides/README.CAPACITOR.md) |
 
 ## Documentation map
@@ -37,7 +38,7 @@ CardSpoke is a private, local-first notebook where every note is a card. This do
 - [`api/`](./api/) — public plugin, schema, middleware, component, and storage contracts.
 - [`guides/`](./guides/) — getting started, features, plugins, development, testing, offline-first and deviation guides, plus the experimental Capacitor guide.
 - [`policies/`](./policies/) — release, security, privacy, and community policies.
-- [`specifications/`](./specifications/) — product scope and longer-term specification material.
+- [`specifications/`](./specifications/) — product scope, platform priority (desktop and mobile first) and the Desktop & Mobile Plan.
 - [`analysis/`](./analysis/) — functional reviews and analysis write-ups.
 - [`reports/`](./reports/) — dated historical audits; these record past findings and are not current release documentation.
 - [`../brand/`](../brand/README.md) — the logo, icons and brand guide, and the files the app uses.

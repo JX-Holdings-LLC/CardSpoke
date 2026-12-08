@@ -2,7 +2,7 @@
 
 This walkthrough takes you from an empty notebook to a small linked tree of cards, then shows you how to keep it safe. Nothing here needs an account, and nothing leaves your device.
 
-Open CardSpoke in your browser at [jx-holdings-llc.github.io/CardSpoke](https://jx-holdings-llc.github.io/CardSpoke/), or use the desktop app. Open the menu with the ☰ button in the top right whenever a step mentions it.
+Use the desktop app, or open CardSpoke in your browser at [jx-holdings-llc.github.io/CardSpoke](https://jx-holdings-llc.github.io/CardSpoke/) to try it without installing anything. Open the menu with the ☰ button in the top right whenever a step mentions it.
 
 ## 1. Make your first card
 
