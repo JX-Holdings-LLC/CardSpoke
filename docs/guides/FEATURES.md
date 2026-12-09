@@ -1,6 +1,6 @@
 # CardSpoke Feature Guide
 
-Everything CardSpoke 0.21.3 (Public Preview) can do, and where to find it. Open the menu with the ☰ button in the top right. New to CardSpoke? [Your first ten minutes](./GETTING_STARTED.md) is a shorter tour.
+Everything CardSpoke 0.21.4 (Public Preview) can do, and where to find it. Open the menu with the ☰ button in the top right. New to CardSpoke? [Your first ten minutes](./GETTING_STARTED.md) is a shorter tour.
 
 ## Cards
 

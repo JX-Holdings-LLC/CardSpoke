@@ -10,6 +10,19 @@ The format follows Keep a Changelog and the project uses semantic versioning whe
 
 ---
 
+## [0.21.4] - 2026-12-09
+
+### Changed
+
+- CI, the dependency scan and the GitHub Pages deploy run on GitHub-hosted
+  Ubuntu runners instead of the self-hosted runner, so the workspace-reclaim
+  steps that worked around the shared runner are gone.
+- The dependency scan records dated, reasoned exceptions for build-time-only
+  advisories in tar, minimatch and glob that have no fix the Capacitor and
+  Electron build tools can use yet. Each is re-checked by 2027-01-09.
+
+---
+
 ## [0.21.3] - 2026-12-08
 
 ### Changed
