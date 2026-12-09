@@ -19,11 +19,10 @@ jobs:
   # full unit suite, dependency audit, production build, and static smoke
   # checks all pass. A red QA job means nothing is deployed.
   qa:
-    runs-on: [self-hosted, Linux, X64]
-    # The self-hosted runner lacks Chromium's system libraries and has no
-    # passwordless sudo to install them, so browser QA runs in Playwright's
-    # image, which ships both. Keep the tag equal to the playwright version
-    # in package.json (tests/ci-workflows.test.js checks this).
+    runs-on: ubuntu-latest
+    # Browser QA runs in Playwright's image, which ships Chromium and its
+    # system libraries. Keep the tag equal to the playwright version in
+    # package.json (tests/ci-workflows.test.js checks this).
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
       options: --ipc=host
@@ -93,7 +92,7 @@ jobs:
 
   deploy:
     needs: qa
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deploy3.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy1.outputs.page_url }}

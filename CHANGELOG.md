@@ -8,6 +8,12 @@ The format follows Keep a Changelog and the project uses semantic versioning whe
 
 ## [Unreleased]
 
+### Changed
+
+- CI, the dependency scan and the GitHub Pages deploy run on GitHub-hosted
+  Ubuntu runners instead of the self-hosted runner, so the workspace-reclaim
+  steps that worked around the shared runner are gone.
+
 ---
 
 ## [0.21.3] - 2026-12-08
