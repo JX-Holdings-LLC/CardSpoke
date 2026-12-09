@@ -28,3 +28,145 @@ reason = "Build-time-only dev dependency (electron-builder > @electron/get > got
 id = "GHSA-hp3w-g68c-fv3c"
 ignoreUntil = 2027-01-11T00:00:00Z
 reason = "Build-time-only dev dependency (electron-builder > @electron/get > global-agent > roarr); fixed internal format strings, not shipped; no fixed version available."
+
+# tar 7.5.24 (22 advisories, all fixed only in tar 8). Reached only through
+# electron-builder > app-builder-lib (and its node-gyp), which still require
+# tar ^7 in the latest release (26.18), so tar 8 cannot be installed without
+# forcing a major version under them. They extract the Electron and native
+# build downloads at package time; none of it ships in the app. Remove these
+# entries once electron-builder allows tar 8.
+[[IgnoredVulns]]
+id = "GHSA-25mm-r35j-6hgm"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-343g-5v7x-x325"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-3wwj-8j6r-q339"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-4pf9-5fpx-xmr6"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-5qxq-cgm8-6j7r"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-6wwr-g865-f46r"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-72fp-85cc-g945"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-7c32-79xj-j3jp"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-9239-v992-p74f"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-98v3-7xjr-fg83"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-9hmx-4f52-v64x"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-ffhw-4r4q-5cwv"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-gvrf-jx37-rjv5"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-hqgx-p3r3-2cfg"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-jmj2-9c5q-vw73"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-mhqm-9wj8-w7r4"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-mpg7-vg3p-wc3m"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-p96f-8xj2-g85p"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-qv2w-fc3h-pm27"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-rgjp-p5j7-w36x"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-wpwg-r92p-fjjh"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-xm6h-2993-3ch9"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder (app-builder-lib, node-gyp), which still requires tar ^7; fixed only in tar 8; not shipped."
+
+# minimatch 9.0.9 and 10.2.6 (fixed only in minimatch 11). Reached only
+# through electron-builder > app-builder-lib and @electron/universal, which
+# match file patterns from this repository's own build config, not untrusted
+# input. The latest electron-builder still requires minimatch ^10. Remove
+# these entries once electron-builder allows minimatch 11.
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder; matches the repo's own build patterns; fixed only in minimatch 11; not shipped."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of electron-builder; matches the repo's own build patterns; fixed only in minimatch 11; not shipped."
+
+# glob 7.2.3 (fixed only in glob 14). Reached only through
+# electron-builder > @electron/asar and rimraf 2, which use glob 7's callback
+# API that glob 14 removed, so it cannot be forced up. The advisory needs an
+# absolute ignore pattern under a root path containing braces; the build
+# packs this repository's own desktop/ folder. Remove this entry once
+# @electron/asar drops glob 7.
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-01-09T00:00:00Z
+reason = "Build-time-only dependency of @electron/asar, which needs glob 7's API; fixed only in glob 14; packs the repo's own files; not shipped."
