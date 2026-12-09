@@ -2,7 +2,7 @@
 
 This guide explains how to work on the CardSpoke app (the shared web bundle that runs in the desktop, mobile and browser versions), run tests, and align with the project's lightweight, local-first, plugins-first philosophy.
 
-**Current Public Preview:** 0.21.3 | **Schema Version:** 4
+**Current Public Preview:** 0.21.4 | **Schema Version:** 4
 
 ## Product Scope
 

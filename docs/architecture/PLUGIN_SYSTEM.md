@@ -5,7 +5,7 @@ three layers, how the lifecycle works (install, enable, suspend, delete,
 reload), and the complete `ctx` API. For a step-by-step build, start with the
 [Plugin Authoring Guide](../guides/PLUGIN_AUTHORING_GUIDE.md).
 
-**App Version:** 0.21.3 | **Schema Version:** 4
+**App Version:** 0.21.4 | **Schema Version:** 4
 
 Companion documents:
 
@@ -271,7 +271,7 @@ Every sandboxed plugin gets its own worker-local context:
 ```text
 ctx
 ├─ modId            plugin id (string)
-├─ appVersion       e.g. '0.21.3'
+├─ appVersion       e.g. '0.21.4'
 ├─ schemaVersion    e.g. 4
 ├─ config           manifest.config (live; settings panel writes propagate on next enable)
 ├─ h                ctx.h(tag, props, children) — build a vnode, see above

@@ -1,6 +1,6 @@
 # CardSpoke AI & Contributor Context
 
-This is the compact review guide for people and AI agents changing CardSpoke 0.21.3. It defines where to look, what must stay aligned, and what not to infer from historical material.
+This is the compact review guide for people and AI agents changing CardSpoke 0.21.4. It defines where to look, what must stay aligned, and what not to infer from historical material.
 
 ## Product identity
 
@@ -8,7 +8,7 @@ This is the compact review guide for people and AI agents changing CardSpoke 0.2
 - **Creator:** [Jeffrey Guntly](https://github.com/jxburros).
 - **Maintainer:** [JX Holdings, LLC](https://jxholdings.com).
 - **Canonical repository:** [JX-Holdings-LLC/CardSpoke](https://github.com/JX-Holdings-LLC/CardSpoke).
-- **Current public preview:** 0.21.3; schema version 4.
+- **Current public preview:** 0.21.4; schema version 4.
 
 ## Source-of-truth order
 

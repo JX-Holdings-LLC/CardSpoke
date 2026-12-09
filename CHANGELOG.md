@@ -8,6 +8,10 @@ The format follows Keep a Changelog and the project uses semantic versioning whe
 
 ## [Unreleased]
 
+---
+
+## [0.21.4] - 2026-12-09
+
 ### Changed
 
 - CI, the dependency scan and the GitHub Pages deploy run on GitHub-hosted

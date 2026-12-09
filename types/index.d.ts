@@ -17,7 +17,7 @@
 
 /**
  * CardSpoke Core Type Definitions
- * @version 0.21.3
+ * @version 0.21.4
  * @module @cardspoke/core
  */
 

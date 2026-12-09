@@ -1,6 +1,6 @@
 # CardSpoke Documentation
 
-CardSpoke is a private, local-first notebook where every note is a card, built for desktop and mobile, with a browser version you can try without installing anything. This documentation describes the public 0.21.3 preview, maintained by [Jeffrey Guntly](https://github.com/jxburros) and [JX Holdings, LLC](https://jxholdings.com).
+CardSpoke is a private, local-first notebook where every note is a card, built for desktop and mobile, with a browser version you can try without installing anything. This documentation describes the public 0.21.4 preview, maintained by [Jeffrey Guntly](https://github.com/jxburros) and [JX Holdings, LLC](https://jxholdings.com).
 
 ## Choose a starting point
 
