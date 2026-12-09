@@ -1,8 +1,8 @@
 # Developer Guide (Core App)
 
-This guide explains how to work on the main CardSpoke web app, run tests, and align with the project's lightweight, local-first, plugins-first philosophy.
+This guide explains how to work on the CardSpoke app (the shared web bundle that runs in the desktop, mobile and browser versions), run tests, and align with the project's lightweight, local-first, plugins-first philosophy.
 
-**Current Public Preview:** 0.21.2 | **Schema Version:** 4
+**Current Public Preview:** 0.21.3 | **Schema Version:** 4
 
 ## Product Scope
 
@@ -10,9 +10,10 @@ CardSpoke's current public repository is for the main CardSpoke app.
 
 Priorities:
 
-1. Web app
-2. Desktop packaging
-3. Mobile packaging
+1. Desktop and mobile, equally
+2. Web app (supported, secondary, and the main development surface)
+
+See [Platform Priority](../specifications/FIRST_PUBLIC_SCOPE.md#platform-priority) and the [Desktop & Mobile Plan](../specifications/DESKTOP_MOBILE_PLAN.md). Test changes in the desktop shell, and on a phone-sized viewport, not only in a desktop browser.
 
 Do not add OS-specific shells, alternate app suites, typed-card domain systems, runtime profiles, core-only build targets, or cloud storage drivers to this public app scope. Put that work in a separate future repository or future-version plan.
 
@@ -89,9 +90,9 @@ Do not add OS-specific shells, alternate app suites, typed-card domain systems, 
 
 Node 20.19+ or 22.12+ is recommended.
 
-## Desktop and Mobile Packaging
+## Desktop and Mobile Apps
 
-The desktop app is a locked-down Electron shell in `desktop/` with installers
+Desktop and mobile are CardSpoke's priority platforms. Both shells are planned to move to Tauri; see the [Desktop & Mobile Plan](../specifications/DESKTOP_MOBILE_PLAN.md#4-tauri-shells). Until then, the desktop app is a locked-down Electron shell in `desktop/` with installers
 for Windows (NSIS `.exe`), macOS (`.dmg`/`.zip`) and Linux (`AppImage`/`.deb`):
 
 ```bash
@@ -119,9 +120,10 @@ npm run open:android
 npm run open:ios
 ```
 
-See the [Capacitor guide](./README.CAPACITOR.md) for prerequisites. Treat
-mobile builds as experimental until platform-specific security hardening is
-completed.
+See the [Capacitor guide](./README.CAPACITOR.md) for prerequisites. Mobile is a
+priority platform, but treat today's Capacitor builds as experimental until
+the mobile shell decision in the plan is made and platform-specific security
+hardening is completed.
 
 ## Environment and Configuration
 

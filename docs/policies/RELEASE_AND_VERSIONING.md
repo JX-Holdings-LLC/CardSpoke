@@ -1,6 +1,6 @@
 # Release & Versioning Notes
 
-CardSpoke's current release policy is for the main public app: the web app first, then desktop packaging, then mobile packaging. CardSpoke is created by [Jeffrey Guntly](https://github.com/jxburros) and maintained by [JX Holdings, LLC](https://jxholdings.com).
+CardSpoke's current release policy is for the main public app. Desktop and mobile are equal first priorities, and the web app is supported as a secondary platform (see [Platform Priority](../specifications/FIRST_PUBLIC_SCOPE.md#platform-priority)). CardSpoke is created by [Jeffrey Guntly](https://github.com/jxburros) and maintained by [JX Holdings, LLC](https://jxholdings.com).
 
 ## Versioning Model
 
@@ -14,7 +14,7 @@ CardSpoke's current release policy is for the main public app: the web app first
 A public CardSpoke release may include:
 
 - Main web app changes
-- Desktop/mobile packaging work for the same app
+- Desktop and mobile app work for the same app (shells, installers, store builds)
 - Plugin runtime and plugin API changes
 - Local-first import/export and storage improvements
 - Accessibility, recovery, search, navigation, and card-management improvements

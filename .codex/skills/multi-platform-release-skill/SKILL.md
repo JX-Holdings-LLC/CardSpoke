@@ -19,7 +19,7 @@ description: "Use when preparing or validating Vite, PWA, Capacitor Android/iOS,
 ## Portfolio Platform Matrix
 
 - `Pal-Plant`: web + PWA + Capacitor; contacts and push notifications are native-only.
-- `CardSpoke`: Vite web + `file://` local-first + Capacitor Android/iOS; run `npm run sync:android` after web builds that affect native shells.
+- `CardSpoke`: desktop (Electron, moving to Tauri) and mobile (Capacitor Android/iOS, Tauri after a spike) are equal first priorities; the Vite web build and `file://` use are secondary. Run `npm run sync:android` after web builds that affect native shells. See `docs/specifications/DESKTOP_MOBILE_PLAN.md`.
 - `Taskalatte`: web + Electron + Capacitor Android, with optional Firebase and deep links.
 - `Astra-log`: web + Tauri; filesystem scopes are limited to documented temp/download paths.
 - `Era-Manifesto`, `New-Gay-App-1`: web + Firebase; check authorized domains on deploy changes.

@@ -1,6 +1,8 @@
 # CardSpoke Capacitor Guide
 
-**Status:** experimental. Native mobile apps are not published, and the browser version is the supported way to use CardSpoke on phones and tablets.
+**Status:** experimental. Mobile is one of CardSpoke's two priority platforms, alongside desktop, but native mobile apps are not published yet. Until they are, the browser version is the way to use CardSpoke on phones and tablets.
+
+Capacitor is the current mobile shell. The [Desktop & Mobile Plan](../specifications/DESKTOP_MOBILE_PLAN.md#4b-mobile) proposes moving mobile to Tauri, after a spike with a go/no-go gate. Capacitor stays until that gate passes.
 
 This guide covers platform prerequisites and workflows for building and running CardSpoke with Capacitor. The web assets are already in `www/`, so the focus is on syncing and opening native shells.
 

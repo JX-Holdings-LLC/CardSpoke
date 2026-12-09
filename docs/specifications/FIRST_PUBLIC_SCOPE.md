@@ -4,7 +4,7 @@
 
 This document defines the intended scope for CardSpoke's first public version.
 
-CardSpoke is the main local-first web app. The public repository should focus on the core CardSpoke experience first, then desktop packaging, then mobile packaging. It should not currently carry roadmap, code, tests, or documentation for unrelated spin-offs, OS-specific products, or alternate apps built on CardSpoke as a base.
+CardSpoke is a local-first notebook app for desktop and mobile. The public repository should focus on the core CardSpoke experience on desktop and mobile, which are equal priorities, with the web app kept as a supported secondary platform. It should not currently carry roadmap, code, tests, or documentation for unrelated spin-offs, OS-specific products, or alternate apps built on CardSpoke as a base.
 
 ## Product Definition
 
@@ -21,11 +21,14 @@ It should help users:
 
 ## Platform Priority
 
-1. Web app
-2. Desktop packaging
-3. Mobile packaging
+1. **Desktop** (Windows, macOS, Linux) and **mobile** (iOS, Android), equally
+2. **Web app**: supported, and the zero-install way to try CardSpoke and the main development surface, but secondary
 
-Mobile and desktop should serve the main CardSpoke app. They are not separate product lines in this repository.
+CardSpoke is meant to be lightweight and customizable on every platform. The web app came first only because it was the easiest place to develop; it is not being abandoned. Desktop and mobile run the same core app and are not separate product lines in this repository.
+
+When a decision trades one platform against another, desktop and mobile win. Features must still work in the web app unless they depend on something only a native shell can provide (such as a chosen data folder or folder-based sync), and docs must say so when they don't.
+
+The [Desktop & Mobile Plan](./DESKTOP_MOBILE_PLAN.md) describes the work that follows from this priority: Tauri shells, device-to-device sync, theme tokens, platform-neutral plugin UI and a minified bundle.
 
 ## Included in the First Public Version
 
@@ -60,7 +63,7 @@ Mobile and desktop should serve the main CardSpoke app. They are not separate pr
 - No required account
 - No required server
 - No telemetry by default
-- No hosted sync in the public preview
+- No hosted sync in the public preview (sync between a user's own devices without a server is planned; see the Desktop & Mobile Plan)
 
 ### Plugin System
 
@@ -109,6 +112,7 @@ These may become future projects or separate repositories, but they should not s
 The following are valid ideas, but they should be tracked outside the first public scope:
 
 - Cloud/off-device storage
+- Device-to-device sync without a server (planned in the Desktop & Mobile Plan)
 - Desktop-specific polish
 - Mobile-specific security hardening
 - Advanced plugin marketplace/gallery workflows

@@ -1,6 +1,13 @@
 # CardSpoke Desktop App
 
-The desktop app is an [Electron](https://www.electronjs.org/) shell around the
+Desktop is one of CardSpoke's two priority platforms, alongside mobile.
+
+> **Planned change:** the desktop shell is moving from Electron to
+> [Tauri](https://tauri.app/), which uses the operating system's own web view
+> for much smaller installers. The data folder format and location stay the
+> same. See the [Desktop & Mobile Plan](../specifications/DESKTOP_MOBILE_PLAN.md#4a-desktop).
+
+The desktop app is currently an [Electron](https://www.electronjs.org/) shell around the
 same web bundle that ships in `www/`. It lives in [`desktop/`](../../desktop/)
 as a self-contained npm package, so the web app's own `npm ci` stays light and
 Electron is only downloaded when you work on the desktop build.

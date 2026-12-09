@@ -10,15 +10,17 @@ There is no account to create and no cloud to trust. Your cards are saved on you
 
 **[Open CardSpoke in your browser](https://jx-holdings-llc.github.io/CardSpoke/)** · [Desktop app](#get-cardspoke) · [Build a plugin](#build-plugins)
 
-*Public Preview 0.21.2. Free and open source under the Apache License 2.0.*
+*Public Preview 0.21.3. Free and open source under the Apache License 2.0.*
 
 ## Get CardSpoke
 
+CardSpoke is built for **desktop and mobile**, and both platforms matter equally. The browser version is the quickest way to try it and stays supported.
+
 | Where | How |
 | --- | --- |
-| **Browser** | Open [jx-holdings-llc.github.io/CardSpoke](https://jx-holdings-llc.github.io/CardSpoke/). After the first visit it also works offline. Your cards stay in that browser on that device. |
 | **Windows, macOS, Linux** | Installers will be on the [Releases page](https://github.com/JX-Holdings-LLC/CardSpoke/releases) with the first desktop release. Until then you can build the app yourself with the [Desktop guide](./docs/guides/DESKTOP.md). The desktop app saves each collection as a plain file in a folder you choose. |
-| **Phones and tablets** | The browser version adapts to small screens. Native mobile apps are experimental and not yet published. |
+| **iPhone, iPad, Android** | Native apps are in development and not yet published. Until they are, the browser version adapts to small screens. |
+| **Browser** | Open [jx-holdings-llc.github.io/CardSpoke](https://jx-holdings-llc.github.io/CardSpoke/). After the first visit it also works offline. Your cards stay in that browser on that device. |
 
 ## What you can do
 
@@ -96,9 +98,11 @@ You can write a plugin as a single JSON file, test it in the app's **Plugin Mana
 
 CardSpoke is a public preview. It does not currently offer:
 
-- Sync between devices, cloud storage or real-time collaboration. To move cards between devices, export a backup and import it on the other one.
-- Published mobile apps.
-- Translations into other languages.
+- Published desktop and mobile apps. Both are the current priority.
+- Sync between devices. Sync that needs no CardSpoke server is planned. Until it arrives, export a backup on one device and import it on the other.
+- Cloud storage, real-time collaboration or translations into other languages.
+
+The [Desktop & Mobile Plan](./docs/specifications/DESKTOP_MOBILE_PLAN.md) describes what comes next: smaller native shells built with Tauri, sync between your own devices, theme tokens and plugin UI that works on every platform.
 
 ## Help and feedback
 
